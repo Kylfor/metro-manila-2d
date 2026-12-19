@@ -46,7 +46,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
   // Build smooth transit/jeepney paths from real OSM data
   const lrtPath = osm.rails.find((r) => r.kind === 'light_rail')?.pts || [];
-  const pnrPath = osm.rails.find((r) => r.kind !== 'light_rail')?.pts || [];
+  const pnrPath = osm.rails.find((r) => r.kind === 'rail')?.pts || [];
   const primaryRoads = osm.roads.filter((r) => r.kind === 'primary' && r.pts.length >= 2);
   const jeepneys = primaryRoads.slice(0, 8).map((r, idx) => ({
     pts: r.pts,
@@ -348,21 +348,18 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       }
       ctx.restore();
 
-      // 2. Ground-Level PNR Tracks & Train
+      // 2. Ground-Level PNR Tracks (clean, slim rail lines only) & Train
       for (const rl of osm.rails) {
-        if (rl.kind === 'light_rail') continue;
-        ctx.strokeStyle = '#78716c';
-        ctx.lineWidth = 11;
+        if (rl.kind !== 'rail') continue;
+        ctx.strokeStyle = '#57534e';
+        ctx.lineWidth = 5;
         ctx.beginPath();
         rl.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.stroke();
 
-        ctx.save();
-        ctx.setLineDash([4, 6]);
-        ctx.strokeStyle = '#44403c';
-        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#d6d3d1';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
-        ctx.restore();
       }
       if (pnrPath.length >= 2) {
         const pnrPos = pointOnPath(pnrPath, time * 0.03);
@@ -397,17 +394,17 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         ctx.stroke();
       }
 
-      // 5. Elevated LRT-1 Viaduct & Gliding Train
+      // 5. Elevated LRT-1 Viaduct & Gliding Train (clean slim corridor)
       for (const rl of osm.rails) {
         if (rl.kind !== 'light_rail') continue;
-        ctx.strokeStyle = 'rgba(22, 163, 74, 0.28)';
-        ctx.lineWidth = 22;
+        ctx.strokeStyle = 'rgba(22, 163, 74, 0.22)';
+        ctx.lineWidth = 12;
         ctx.beginPath();
         rl.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.stroke();
 
         ctx.strokeStyle = '#16a34a';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
       }
       if (lrtPath.length >= 2) {
