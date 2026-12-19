@@ -151,27 +151,13 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     return 8;
   }
 
-  // Group nearby OSM 'steps' ways into clean rectangular RPG staircases (the 4 LRT-1 entrances)
-  const staircases = [];
-  {
-    const stepWays = osm.roads.filter((r) => r.kind === 'steps' && r.pts.length >= 2);
-    for (const r of stepWays) {
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const [x, y] of r.pts) {
-        if (x < minX) minX = x; if (y < minY) minY = y;
-        if (x > maxX) maxX = x; if (y > maxY) maxY = y;
-      }
-      const cx = (minX + maxX) / 2;
-      const cy = (minY + maxY) / 2;
-      const existing = staircases.find((s) => Math.hypot(s.cx - cx, s.cy - cy) < 34);
-      if (existing) {
-        existing.cx = (existing.cx + cx) / 2;
-        existing.cy = (existing.cy + cy) / 2;
-      } else {
-        staircases.push({ cx, cy, w: 22, h: 16 });
-      }
-    }
-  }
+  // 4 LRT-1 Blumentritt staircases positioned right along Rizal Avenue's East & West curbs
+  const staircases = [
+    { cx: 1052, cy: 1006, w: 24, h: 16, climbDir: 1 },  // NW: climbs East toward Rizal Ave
+    { cx: 1122, cy: 1010, w: 24, h: 16, climbDir: -1 }, // NE: climbs West toward Rizal Ave
+    { cx: 1050, cy: 1127, w: 24, h: 16, climbDir: 1 },  // SW: climbs East toward Rizal Ave
+    { cx: 1124, cy: 1132, w: 24, h: 16, climbDir: -1 }  // SE: climbs West toward Rizal Ave
+  ];
 
   // Scatter deterministic stein.world-style cartoon trees on open sidewalk spaces
   const trees = [];
@@ -400,62 +386,67 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     updateLocationReadout();
   }
 
-  function drawStaircase(cx, cy, w, h) {
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-    const railW = 2.6;
-    const frontH = 4.2;
+  function drawStaircase(cx, cy, w, h, climbDir = 1) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (climbDir < 0) ctx.scale(-1, 1);
+
+    const x = -w / 2;
+    const y = -h / 2;
+    const railH = 3.2;
 
     // Soft shadow
     ctx.fillStyle = 'rgba(36, 25, 17, 0.24)';
     ctx.fillRect(x + 2, y + 2, w, h);
 
-    // Step treads & shaded risers (light cream stone + slate-olive riser)
-    const innerX = x + railW;
-    const innerW = w - railW * 2;
-    const stepsH = h - frontH;
-    const stepCount = 4;
-    const stepH = stepsH / stepCount;
+    // Shaded stone backing wall inside staircase
+    ctx.fillStyle = '#575c54';
+    ctx.fillRect(x, y, w, h);
 
+    // Ascending vertical stone steps climbing Left -> Right (toward Rizal Avenue)
+    const stepCount = 5;
+    const stepW = (w - 3) / stepCount;
+    const innerTop = y + railH;
+    const innerH = h - railH * 2;
     for (let i = 0; i < stepCount; i++) {
-      const sy = y + i * stepH;
+      const sx = x + 1.5 + i * stepW;
+      const rise = ((i + 1) / stepCount) * innerH;
       ctx.fillStyle = '#e8e2c5';
-      ctx.fillRect(innerX, sy, innerW, stepH * 0.62);
-      ctx.fillStyle = '#666b5e';
-      ctx.fillRect(innerX, sy + stepH * 0.62, innerW, stepH * 0.38);
+      ctx.fillRect(sx, innerTop + innerH - rise, stepW - 0.5, rise);
       ctx.strokeStyle = INK;
       ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(innerX, sy + stepH);
-      ctx.lineTo(innerX + innerW, sy + stepH);
-      ctx.stroke();
+      ctx.strokeRect(sx, innerTop + innerH - rise, stepW - 0.5, rise);
     }
 
-    // Wooden left & right side railings
-    ctx.fillStyle = '#b88948';
+    // Back & Front wooden balustrades
+    ctx.fillStyle = '#7a5429';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.1;
-    ctx.fillRect(x, y, railW, h);
-    ctx.strokeRect(x, y, railW, h);
-    ctx.fillRect(x + w - railW, y, railW, h);
-    ctx.strokeRect(x + w - railW, y, railW, h);
+    ctx.fillRect(x, y, w, railH);
+    ctx.strokeRect(x, y, w, railH);
+    ctx.fillRect(x, y + h - railH, w, railH);
+    ctx.strokeRect(x, y + h - railH, w, railH);
 
-    // Front wooden balustrade (top rail + vertical balusters + bottom sill)
-    const fy = y + stepsH;
-    ctx.fillStyle = '#7a5429';
-    ctx.fillRect(x, fy, w, frontH);
-    ctx.strokeRect(x, fy, w, frontH);
-
-    // Balusters
+    // Baluster posts
     ctx.fillStyle = '#47311a';
-    for (let bx = x + 3.5; bx < x + w - 3.5; bx += 3.5) {
-      ctx.fillRect(bx, fy + 1.2, 1.4, frontH - 2.2);
+    for (let bx = x + 3; bx < x + w - 2; bx += 4) {
+      ctx.fillRect(bx, y + 0.8, 1.3, railH - 1.6);
+      ctx.fillRect(bx, y + h - railH + 0.8, 1.3, railH - 1.6);
     }
 
-    // Top oak handrail bar
-    ctx.fillStyle = '#c99853';
-    ctx.fillRect(x, fy - 1, w, 2);
-    ctx.strokeRect(x, fy - 1, w, 2);
+    // Diagonal ascending oak handrail
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y + h - railH);
+    ctx.lineTo(x + w - 1, y + railH);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#c99853';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   function drawTree(tx, ty, r) {
@@ -566,10 +557,10 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         ctx.stroke();
       }
 
-      // Pass 2b: Rectangular RPG Staircases at the 4 LRT-1 Blumentritt entrances
+      // Pass 2b: Rectangular RPG Staircases ascending from Rizal Avenue curbs to LRT-1
       for (const sc of staircases) {
         if (sc.cx < vx0 || sc.cx > vx1 || sc.cy < vy0 || sc.cy > vy1) continue;
-        drawStaircase(sc.cx, sc.cy, sc.w, sc.h);
+        drawStaircase(sc.cx, sc.cy, sc.w, sc.h, sc.climbDir);
       }
 
       // Pass 3: Warm golden center dashes on primary/trunk roads
