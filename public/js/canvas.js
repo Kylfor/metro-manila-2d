@@ -85,6 +85,59 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     mmCtx.stroke();
   }
 
+  // Precompute clean, non-overlapping mid-block street label positions (away from intersections)
+  const streetLabels = [];
+  {
+    const namedRoads = osm.roads.filter(
+      (r) => r.name && ['primary', 'secondary', 'tertiary', 'residential'].includes(r.kind) && r.pts.length >= 2
+    );
+    const byName = new Map();
+    for (const r of namedRoads) {
+      if (!byName.has(r.name)) byName.set(r.name, []);
+      byName.get(r.name).push(r);
+    }
+
+    for (const [name, segGroups] of byName.entries()) {
+      let best = null;
+      let bestScore = -1;
+
+      for (const r of segGroups) {
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const [x1, y1] = r.pts[i];
+          const [x2, y2] = r.pts[i + 1];
+          const segLen = Math.hypot(x2 - x1, y2 - y1);
+          if (segLen < 28) continue;
+
+          const mx = (x1 + x2) / 2;
+          const my = (y1 + y2) / 2;
+          if (mx < 80 || mx > WORLD_W - 80 || my < 80 || my > WORLD_H - 80) continue;
+
+          // Find minimum distance to any differently-named road segment
+          let minOther = Infinity;
+          for (const other of namedRoads) {
+            if (other.name === name) continue;
+            for (let j = 0; j < other.pts.length - 1; j++) {
+              const d = distToSegment(mx, my, other.pts[j][0], other.pts[j][1], other.pts[j + 1][0], other.pts[j + 1][1]);
+              if (d < minOther) minOther = d;
+            }
+          }
+
+          const score = Math.min(minOther, 180) + segLen * 0.15;
+          if (score > bestScore) {
+            let angle = Math.atan2(y2 - y1, x2 - x1);
+            if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
+            bestScore = score;
+            best = { name, x: mx, y: my, angle };
+          }
+        }
+      }
+
+      if (best && !streetLabels.some((s) => Math.hypot(s.x - best.x, s.y - best.y) < 95)) {
+        streetLabels.push(best);
+      }
+    }
+  }
+
   let player = null;
   const ZOOM = 2.8;
   const CHAR_SCALE = 0.55;
@@ -414,34 +467,25 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         drawVehicle(lrtPos.x, lrtPos.y, lrtPos.angle, 54, 14, '#22c55e', '#dcfce7');
       }
 
-      // 6. Street Names painted directly on the asphalt (rotated along road, no billboard box)
-      const labeled = new Set();
+      // 6. Street Names painted cleanly on mid-block asphalt (away from intersections)
       ctx.font = '700 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (const r of osm.roads) {
-        if (!r.name || labeled.has(r.name) || !['primary', 'secondary', 'tertiary', 'residential'].includes(r.kind)) continue;
-        const i = Math.floor(r.pts.length / 2);
-        const p1 = r.pts[Math.max(0, i - 1)];
-        const p2 = r.pts[Math.min(r.pts.length - 1, i)];
-        const mx = (p1[0] + p2[0]) / 2;
-        const my = (p1[1] + p2[1]) / 2;
-        if (mx < vx0 || mx > vx1 || my < vy0 || my > vy1) continue;
-        labeled.add(r.name);
-        let angle = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
-        if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
+      for (const sl of streetLabels) {
+        if (sl.x < vx0 || sl.x > vx1 || sl.y < vy0 || sl.y > vy1) continue;
         ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(angle);
+        ctx.translate(sl.x, sl.y);
+        ctx.rotate(sl.angle);
         ctx.scale(CHAR_SCALE, CHAR_SCALE);
         ctx.fillStyle = 'rgba(248, 250, 252, 0.62)';
-        ctx.fillText(r.name.toUpperCase(), 0, 0);
+        ctx.fillText(sl.name.toUpperCase(), 0, 0);
         ctx.restore();
       }
       ctx.textBaseline = 'alphabetic';
 
-      // 7. Station & Landmark Pins (text label shown only within proximity)
+      // 7. Station & Landmark Pins (skip corner pins, show label only within proximity)
       for (const sp of spots) {
+        if (sp.hidePin) continue;
         if (sp.x < vx0 || sp.x > vx1 || sp.y < vy0 || sp.y > vy1) continue;
         const nearSpot = Math.hypot(sp.x - player.x, sp.y - player.y) <= 125;
         ctx.save();

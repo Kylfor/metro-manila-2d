@@ -20,6 +20,7 @@ export const SPOTS = [
     x: 992,
     y: 1085,
     radius: 70,
+    hidePin: true,
     fact: 'One of North Manila’s busiest transit corners—linking Avenida Rizal (north–south) with Blumentritt Road (east–west toward La Loma and España).'
   },
   {
@@ -56,6 +57,7 @@ export const SPOTS = [
     x: 1041,
     y: 520,
     radius: 75,
+    hidePin: true,
     fact: 'Named after Dr. Jose Rizal, Avenida Rizal was Manila’s premier pre-war commercial spine and now carries the elevated LRT-1 viaduct.'
   }
 ];
