@@ -1,5 +1,5 @@
-import { AREA_INFO, SPOTS } from './manilaMap.js';
-import { createBlumentrittCanvas } from './canvas.js';
+import { SPOTS, NPCS } from './manilaMap.js';
+import { createOsmCanvas } from './canvas.js';
 
 const hudName = document.getElementById('hud-name');
 const hudLevel = document.getElementById('hud-level');
@@ -24,7 +24,6 @@ const chatForm = document.getElementById('chat-form');
 const chatInput = document.getElementById('chat-input');
 
 let transport = null;
-let areaCanvas = null;
 let toastTimer = null;
 
 function addLog(text, isChat = false) {
@@ -64,16 +63,18 @@ function renderPassport(player) {
   }).join('');
 }
 
-function startLocalExplorer() {
-  connModeEl.textContent = 'Local Area';
-  const key = 'blumentritt_local_explorer';
+async function init() {
+  const res = await fetch('./data/blumentritt-osm.json');
+  const osm = await res.json();
+
+  connModeEl.textContent = 'OSM Real Map';
+  const key = 'blumentritt_osm_explorer_v1';
   const saved = JSON.parse(localStorage.getItem(key) || 'null');
   const player = saved || {
     id: 'explorer',
     name: 'Explorer',
-    x: AREA_INFO.spawn.x,
-    y: AREA_INFO.spawn.y,
-    facing: 'down',
+    x: osm.spawn.x,
+    y: osm.spawn.y,
     xp: 0,
     level: 1,
     discovered: []
@@ -96,29 +97,32 @@ function startLocalExplorer() {
   }
 
   transport = {
-    movePos: (x, y, facing) => { player.x = x; player.y = y; player.facing = facing; checkLocalDisc(); save(); },
+    movePos: (x, y) => { player.x = x; player.y = y; checkLocalDisc(); save(); },
     chat: (text) => addLog(`${player.name}: ${text}`, true)
   };
 
+  const areaCanvas = createOsmCanvas(
+    document.getElementById('game-canvas'),
+    document.getElementById('minimap'),
+    osm,
+    SPOTS,
+    NPCS,
+    {
+      onMovePos: (x, y) => transport?.movePos(x, y),
+      onNpcDialogue: (npc) => {
+        dialogueName.textContent = npc.name;
+        dialogueText.textContent = npc.dialogue;
+        dialogueBox.classList.remove('hidden');
+      },
+      onTogglePassport: () => passportDrawer.classList.toggle('hidden'),
+      onLocationChange: (label) => { locationEl.textContent = label; }
+    }
+  );
+
   renderHud(player);
   areaCanvas.syncPlayer(player);
-  addLog('Area 1: Blumentritt Rd × Rizal Ave. Walk with WASD/Click, press E near NPCs, P for Area Log!');
+  addLog('Loaded real OpenStreetMap geometry for Blumentritt × Rizal Ave. Walk with WASD/Click!');
 }
-
-areaCanvas = createBlumentrittCanvas(
-  document.getElementById('game-canvas'),
-  document.getElementById('minimap'),
-  {
-    onMovePos: (x, y, facing) => transport?.movePos(x, y, facing),
-    onNpcDialogue: (npc) => {
-      dialogueName.textContent = npc.name;
-      dialogueText.textContent = npc.dialogue;
-      dialogueBox.classList.remove('hidden');
-    },
-    onTogglePassport: () => passportDrawer.classList.toggle('hidden'),
-    onLocationChange: (label) => { locationEl.textContent = label; }
-  }
-);
 
 passportToggle.addEventListener('click', () => passportDrawer.classList.toggle('hidden'));
 dialogueClose.addEventListener('click', () => dialogueBox.classList.add('hidden'));
@@ -131,4 +135,4 @@ chatForm.addEventListener('submit', (e) => {
   chatInput.value = '';
 });
 
-startLocalExplorer();
+init();

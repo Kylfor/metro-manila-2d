@@ -1,24 +1,62 @@
-import { MAP_W, MAP_H, TILE, buildBlumentrittGrid } from './manilaMap.js';
+/**
+ * Clean vector-canvas renderer for real OpenStreetMap Blumentritt x Rizal Ave data.
+ */
 
-const TSIZE = 32;
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1];
+    const xj = pts[j][0], yj = pts[j][1];
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
 
-export function createBlumentrittCanvas(canvas, minimap, callbacks) {
+export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
   const ctx = canvas.getContext('2d');
   const mctx = minimap.getContext('2d');
-  const { grid, spots, npcs } = buildBlumentrittGrid();
+  const { width: WORLD_W, height: WORLD_H } = osm.world;
+
+  // Pre-render static minimap once
+  const mmCache = document.createElement('canvas');
+  mmCache.width = minimap.width;
+  mmCache.height = minimap.height;
+  const mmCtx = mmCache.getContext('2d');
+  mmCtx.fillStyle = '#0f172a';
+  mmCtx.fillRect(0, 0, mmCache.width, mmCache.height);
+  const sx = mmCache.width / WORLD_W;
+  const sy = mmCache.height / WORLD_H;
+
+  mmCtx.fillStyle = '#1e293b';
+  for (const b of osm.buildings) {
+    const [x0, y0, x1, y1] = b.bbox;
+    mmCtx.fillRect(x0 * sx, y0 * sy, Math.max(1, (x1 - x0) * sx), Math.max(1, (y1 - y0) * sy));
+  }
+  for (const r of osm.roads) {
+    mmCtx.strokeStyle = ['primary', 'trunk', 'secondary'].includes(r.kind) ? '#64748b' : '#334155';
+    mmCtx.lineWidth = ['primary', 'trunk'].includes(r.kind) ? 2 : 1;
+    mmCtx.beginPath();
+    r.pts.forEach(([x, y], i) => (i === 0 ? mmCtx.moveTo(x * sx, y * sy) : mmCtx.lineTo(x * sx, y * sy)));
+    mmCtx.stroke();
+  }
+  for (const rl of osm.rails) {
+    mmCtx.strokeStyle = rl.kind === 'light_rail' ? '#22c55e' : '#f59e0b';
+    mmCtx.lineWidth = 1.5;
+    mmCtx.beginPath();
+    rl.pts.forEach(([x, y], i) => (i === 0 ? mmCtx.moveTo(x * sx, y * sy) : mmCtx.lineTo(x * sx, y * sy)));
+    mmCtx.stroke();
+  }
 
   let player = null;
-  const remotes = new Map();
   const keys = new Set();
   let clickTarget = null;
-  let lastSent = 0;
   let time = 0;
-  let lastSpotLabel = '';
+  let lastLoc = '';
 
   function resize() {
     canvas.width = canvas.clientWidth || window.innerWidth;
     canvas.height = canvas.clientHeight || window.innerHeight;
-    ctx.imageSmoothingEnabled = false;
   }
   window.addEventListener('resize', resize);
   resize();
@@ -49,11 +87,11 @@ export function createBlumentrittCanvas(canvas, minimap, callbacks) {
 
   function getCamera() {
     if (!player) return { x: 0, y: 0 };
-    const maxCamX = Math.max(0, MAP_W * TSIZE - canvas.width);
-    const maxCamY = Math.max(0, MAP_H * TSIZE - canvas.height);
+    const maxCamX = Math.max(0, WORLD_W - canvas.width);
+    const maxCamY = Math.max(0, WORLD_H - canvas.height);
     return {
-      x: Math.max(0, Math.min(maxCamX, player.x * TSIZE - canvas.width / 2)),
-      y: Math.max(0, Math.min(maxCamY, player.y * TSIZE - canvas.height / 2))
+      x: Math.max(0, Math.min(maxCamX, player.x - canvas.width / 2)),
+      y: Math.max(0, Math.min(maxCamY, player.y - canvas.height / 2))
     };
   }
 
@@ -61,44 +99,65 @@ export function createBlumentrittCanvas(canvas, minimap, callbacks) {
     if (!player) return;
     const rect = canvas.getBoundingClientRect();
     const cam = getCamera();
-    const wx = (e.clientX - rect.left + cam.x) / TSIZE;
-    const wy = (e.clientY - rect.top + cam.y) / TSIZE;
+    const wx = e.clientX - rect.left + cam.x;
+    const wy = e.clientY - rect.top + cam.y;
 
-    const npc = npcs.find((n) => Math.hypot(n.x - wx, n.y - wy) < 1.1);
-    if (npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 2.4) {
+    const npc = npcs.find((n) => Math.hypot(n.x - wx, n.y - wy) < 28);
+    if (npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 75) {
       callbacks.onNpcDialogue(npc);
       return;
     }
 
     clickTarget = {
-      x: Math.max(0.8, Math.min(MAP_W - 0.8, wx)),
-      y: Math.max(0.8, Math.min(MAP_H - 0.8, wy))
+      x: Math.max(20, Math.min(WORLD_W - 20, wx)),
+      y: Math.max(20, Math.min(WORLD_H - 20, wy))
     };
   });
 
   function isBlocked(x, y) {
-    const t = grid[Math.round(y)]?.[Math.round(x)];
-    return t === TILE.BUILDING || t === TILE.LRT_PIER || t === TILE.TREE;
+    for (const b of osm.buildings) {
+      const [x0, y0, x1, y1] = b.bbox;
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+        if (pointInPoly(x, y, b.pts)) return true;
+      }
+    }
+    return false;
   }
 
   function getNearestNpc() {
     if (!player) return null;
-    return npcs.find((n) => Math.hypot(n.x - player.x, n.y - player.y) <= 2.2) || null;
+    return npcs.find((n) => Math.hypot(n.x - player.x, n.y - player.y) <= 70) || null;
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const l2 = dx * dx + dy * dy;
+    if (l2 === 0) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
   function updateLocationReadout() {
     if (!player) return;
     const spot = spots.find((s) => Math.hypot(s.x - player.x, s.y - player.y) <= s.radius);
     let label = 'Blumentritt × Rizal Ave · Santa Cruz';
-    if (spot) label = `${spot.name} (${spot.category})`;
-    else if (Math.round(player.x) >= 27 && Math.round(player.x) <= 31) label = 'Rizal Avenue (Avenida)';
-    else if (Math.round(player.y) >= 22 && Math.round(player.y) <= 24) label = 'Blumentritt Road';
-    else if (Math.round(player.y) >= 11 && Math.round(player.y) <= 12) label = 'Cavite Street';
-    else if (Math.round(player.y) >= 37 && Math.round(player.y) <= 38) label = 'Antipolo Street';
-    else if (Math.round(player.x) >= 41 && Math.round(player.x) <= 42) label = 'Leonor Rivera Street';
-
-    if (label !== lastSpotLabel) {
-      lastSpotLabel = label;
+    if (spot) {
+      label = `${spot.name} (${spot.category})`;
+    } else {
+      let bestDist = 26;
+      for (const r of osm.roads) {
+        if (!r.name) continue;
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const d = distToSegment(player.x, player.y, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]);
+          if (d < bestDist) {
+            bestDist = d;
+            label = r.name;
+          }
+        }
+      }
+    }
+    if (label !== lastLoc) {
+      lastLoc = label;
       callbacks.onLocationChange(label);
     }
   }
@@ -108,67 +167,32 @@ export function createBlumentrittCanvas(canvas, minimap, callbacks) {
     updateLocationReadout();
   }
 
-  function syncPlayers(list) {
-    const seen = new Set();
-    for (const p of list || []) {
-      if (player && p.id === player.id) continue;
-      seen.add(p.id);
-      const ex = remotes.get(p.id);
-      if (ex) { ex.targetX = p.x; ex.targetY = p.y; ex.facing = p.facing; }
-      else remotes.set(p.id, { ...p, targetX: p.x, targetY: p.y });
-    }
-    for (const id of remotes.keys()) if (!seen.has(id)) remotes.delete(id);
-  }
-
-  function updateRemotePos({ id, x, y, facing }) {
-    const r = remotes.get(id);
-    if (r) { r.targetX = x; r.targetY = y; r.facing = facing; }
-  }
-
   function drawCharacter(x, y, name, color, moving) {
-    const px = x * TSIZE + 16;
-    const py = y * TSIZE + 16;
     const bob = moving ? Math.sin(time * 14) * 2 : 0;
-
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(px - 8, py + 9, 16, 5);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(x - 8, y + 9, 16, 5);
     ctx.fillStyle = color;
-    ctx.fillRect(px - 7, py - 5 + bob, 14, 15);
+    ctx.fillRect(x - 7, y - 5 + bob, 14, 15);
     ctx.fillStyle = '#f3d2b3';
-    ctx.fillRect(px - 5, py - 13 + bob, 10, 8);
+    ctx.fillRect(x - 5, y - 13 + bob, 10, 8);
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(px - 6, py - 16 + bob, 12, 4);
+    ctx.fillRect(x - 6, y - 16 + bob, 12, 4);
 
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.fillStyle = 'rgba(10, 13, 18, 0.8)';
     const w = ctx.measureText(name).width + 8;
-    ctx.fillRect(px - w / 2, py - 30 + bob, w, 13);
+    ctx.fillRect(x - w / 2, y - 30 + bob, w, 13);
     ctx.fillStyle = '#f9fafb';
-    ctx.fillText(name, px, py - 20 + bob);
+    ctx.fillText(name, x, y - 20 + bob);
   }
 
-  function drawMinimap() {
-    if (!player) return;
-    const mw = minimap.width;
-    const mh = minimap.height;
-    const sx = mw / MAP_W;
-    const sy = mh / MAP_H;
-
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
-        const t = grid[y][x];
-        if (t === TILE.ROAD || t === TILE.CROSSWALK) mctx.fillStyle = '#475569';
-        else if (t === TILE.BUILDING) mctx.fillStyle = '#1e293b';
-        else if (t === TILE.MARKET) mctx.fillStyle = '#b45309';
-        else if (t === TILE.STATION) mctx.fillStyle = '#22c55e';
-        else if (t === TILE.PNR_TRACK) mctx.fillStyle = '#78350f';
-        else mctx.fillStyle = '#334155';
-        mctx.fillRect(x * sx, y * sy, sx + 0.5, sy + 0.5);
-      }
-    }
-    mctx.fillStyle = '#facc15';
-    mctx.fillRect(player.x * sx - 2, player.y * sy - 2, 5, 5);
+  function roadWidth(kind) {
+    if (kind === 'primary' || kind === 'trunk') return 36;
+    if (kind === 'secondary' || kind === 'tertiary') return 26;
+    if (kind === 'residential' || kind === 'unclassified') return 18;
+    if (kind === 'service') return 12;
+    return 7;
   }
 
   let last = performance.now();
@@ -185,7 +209,7 @@ export function createBlumentrittCanvas(canvas, minimap, callbacks) {
       if (keys.has('d') || keys.has('arrowright')) dx += 1;
 
       let moving = false;
-      const speed = 5.4;
+      const speed = 165; // px per second (~45 m/s game-scale)
 
       if (dx !== 0 || dy !== 0) {
         const l = Math.hypot(dx, dy);
@@ -194,159 +218,148 @@ export function createBlumentrittCanvas(canvas, minimap, callbacks) {
         const tx = clickTarget.x - player.x;
         const ty = clickTarget.y - player.y;
         const d = Math.hypot(tx, ty);
-        if (d > 0.15) { dx = tx / d; dy = ty / d; moving = true; }
+        if (d > 5) { dx = tx / d; dy = ty / d; moving = true; }
         else clickTarget = null;
       }
 
       if (moving) {
-        const nx = Math.max(0.8, Math.min(MAP_W - 1.8, player.x + dx * speed * dt));
-        const ny = Math.max(0.8, Math.min(MAP_H - 1.8, player.y + dy * speed * dt));
+        const nx = Math.max(20, Math.min(WORLD_W - 20, player.x + dx * speed * dt));
+        const ny = Math.max(20, Math.min(WORLD_H - 20, player.y + dy * speed * dt));
         if (!isBlocked(nx, player.y)) player.x = nx;
         if (!isBlocked(player.x, ny)) player.y = ny;
-        player.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
         updateLocationReadout();
-
-        if (now - lastSent > 80) {
-          lastSent = now;
-          callbacks.onMovePos(Number(player.x.toFixed(2)), Number(player.y.toFixed(2)), player.facing);
-        }
-      }
-
-      for (const r of remotes.values()) {
-        r.x += (r.targetX - r.x) * 0.25;
-        r.y += (r.targetY - r.y) * 0.25;
+        callbacks.onMovePos(Math.round(player.x), Math.round(player.y));
       }
 
       const cam = getCamera();
-      ctx.fillStyle = '#0f172a';
+      const vx0 = cam.x - 40, vy0 = cam.y - 40;
+      const vx1 = cam.x + canvas.width + 40, vy1 = cam.y + canvas.height + 40;
+
+      ctx.fillStyle = '#141923';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       ctx.save();
       ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-      const startX = Math.max(0, Math.floor(cam.x / TSIZE) - 1);
-      const endX = Math.min(MAP_W - 1, Math.ceil((cam.x + canvas.width) / TSIZE) + 1);
-      const startY = Math.max(0, Math.floor(cam.y / TSIZE) - 1);
-      const endY = Math.min(MAP_H - 1, Math.ceil((cam.y + canvas.height) / TSIZE) + 1);
+      // 1. Draw Roads (clean rounded caps/joins)
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const r of osm.roads) {
+        const isMain = ['primary', 'trunk', 'secondary'].includes(r.kind);
+        ctx.strokeStyle = isMain ? '#334155' : '#263144';
+        ctx.lineWidth = roadWidth(r.kind);
+        ctx.beginPath();
+        r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
 
-      for (let y = startY; y <= endY; y++) {
-        for (let x = startX; x <= endX; x++) {
-          const t = grid[y][x];
-          const px = x * TSIZE;
-          const py = y * TSIZE;
-
-          if (t === TILE.SIDEWALK) {
-            ctx.fillStyle = '#64748b';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
-            ctx.strokeRect(px, py, TSIZE, TSIZE);
-          } else if (t === TILE.ROAD) {
-            ctx.fillStyle = '#1e293b';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            if (x === 29) {
-              ctx.fillStyle = '#eab308';
-              ctx.fillRect(px + 15, py, 2, TSIZE);
-            } else if (y === 23) {
-              ctx.fillStyle = '#eab308';
-              ctx.fillRect(px, py + 15, TSIZE, 2);
-            }
-          } else if (t === TILE.CROSSWALK) {
-            ctx.fillStyle = '#1e293b';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.fillStyle = '#e2e8f0';
-            ctx.fillRect(px + 4, py + 4, 24, 6);
-            ctx.fillRect(px + 4, py + 18, 24, 6);
-          } else if (t === TILE.BUILDING) {
-            ctx.fillStyle = '#334155';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.fillStyle = '#475569';
-            ctx.fillRect(px + 2, py + 2, TSIZE - 4, TSIZE - 6);
-          } else if (t === TILE.MARKET) {
-            ctx.fillStyle = '#78350f';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.fillStyle = (x + y) % 2 === 0 ? '#ea580c' : '#d97706';
-            ctx.fillRect(px + 3, py + 3, TSIZE - 6, TSIZE - 6);
-          } else if (t === TILE.LRT_PIER) {
-            ctx.fillStyle = '#1e293b';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(px + 6, py + 6, 20, 20);
-          } else if (t === TILE.PNR_TRACK) {
-            ctx.fillStyle = '#292524';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.fillStyle = '#78350f';
-            ctx.fillRect(px + 4, py + 6, 24, 4);
-            ctx.fillRect(px + 4, py + 20, 24, 4);
-            ctx.fillStyle = '#a8a29e';
-            ctx.fillRect(px + 8, py, 3, TSIZE);
-            ctx.fillRect(px + 21, py, 3, TSIZE);
-          } else if (t === TILE.STATION) {
-            ctx.fillStyle = '#166534';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.strokeStyle = '#22c55e';
-            ctx.strokeRect(px + 2, py + 2, TSIZE - 4, TSIZE - 4);
-          } else if (t === TILE.TREE) {
-            ctx.fillStyle = '#64748b';
-            ctx.fillRect(px, py, TSIZE, TSIZE);
-            ctx.fillStyle = '#15803d';
-            ctx.beginPath(); ctx.arc(px + 16, py + 16, 11, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#22c55e';
-            ctx.beginPath(); ctx.arc(px + 14, py + 14, 6, 0, Math.PI * 2); ctx.fill();
-          }
+        if (r.kind === 'primary' || r.kind === 'trunk') {
+          ctx.save();
+          ctx.setLineDash([10, 10]);
+          ctx.strokeStyle = 'rgba(234, 179, 8, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
         }
       }
 
-      // Elevated LRT-1 Viaduct shadow/deck above Rizal Avenue (x = 28..30)
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-      ctx.fillRect(28 * TSIZE, 0, 3 * TSIZE, MAP_H * TSIZE);
-      ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(28 * TSIZE, 0, 3 * TSIZE, MAP_H * TSIZE);
+      // 2. Draw Ground-Level PNR Tracks
+      for (const rl of osm.rails) {
+        if (rl.kind === 'light_rail') continue;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        rl.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
 
-      // Street & Landmark Labels
-      ctx.font = '700 11px system-ui, sans-serif';
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = '#d6d3d1';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Draw Viewport-Culled Buildings
+      ctx.lineWidth = 1;
+      for (const b of osm.buildings) {
+        const [x0, y0, x1, y1] = b.bbox;
+        if (x1 < vx0 || x0 > vx1 || y1 < vy0 || y0 > vy1) continue;
+        ctx.fillStyle = b.name ? '#273347' : '#1d2534';
+        ctx.strokeStyle = b.name ? '#475569' : '#2b3648';
+        ctx.beginPath();
+        b.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 4. Draw Elevated LRT-1 Viaduct
+      for (const rl of osm.rails) {
+        if (rl.kind !== 'light_rail') continue;
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.22)';
+        ctx.lineWidth = 24;
+        ctx.beginPath();
+        rl.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 5. Clean Road Name Labels (deduplicated per road name)
+      const labeled = new Set();
+      ctx.font = '600 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#facc15';
-      ctx.fillText('LRT-1 BLUMENTRITT', 29.5 * TSIZE, 15.5 * TSIZE);
-      ctx.fillText('BLUMENTRITT MARKET', 37 * TSIZE, 28.5 * TSIZE);
-      ctx.fillText('PNR BLUMENTRITT', 46.5 * TSIZE, 18.5 * TSIZE);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText('BLUMENTRITT RD', 14 * TSIZE, 23.5 * TSIZE);
-      ctx.fillText('RIZAL AVE (AVENIDA)', 29.5 * TSIZE, 33.5 * TSIZE);
+      for (const r of osm.roads) {
+        if (!r.name || labeled.has(r.name) || !['primary', 'secondary', 'tertiary', 'residential'].includes(r.kind)) continue;
+        const mid = r.pts[Math.floor(r.pts.length / 2)];
+        if (mid[0] < vx0 || mid[0] > vx1 || mid[1] < vy0 || mid[1] > vy1) continue;
+        labeled.add(r.name);
+        const w = ctx.measureText(r.name).width + 10;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillRect(mid[0] - w / 2, mid[1] - 8, w, 15);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(r.name, mid[0], mid[1] + 3);
+      }
 
-      // NPCs
+      // 6. Major Station / Spot Pins
+      for (const sp of spots) {
+        if (sp.x < vx0 || sp.x > vx1 || sp.y < vy0 || sp.y > vy1) continue;
+        ctx.fillStyle = sp.id.includes('lrt') ? '#22c55e' : sp.id.includes('pnr') ? '#f59e0b' : '#facc15';
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(sp.name, sp.x, sp.y - 10);
+      }
+
+      // 7. NPCs & Player
       for (const npc of npcs) {
         drawCharacter(npc.x, npc.y, npc.name, '#eab308', false);
       }
-
-      // Remote players
-      for (const r of remotes.values()) {
-        drawCharacter(r.x, r.y, r.name, '#38bdf8', Math.hypot(r.targetX - r.x, r.targetY - r.y) > 0.05);
-      }
-
-      // Local player
       drawCharacter(player.x, player.y, player.name, '#60a5fa', moving);
 
-      // [E] Talk prompt
       const nearNpc = getNearestNpc();
       if (nearNpc) {
-        const bx = nearNpc.x * TSIZE + 16;
-        const by = nearNpc.y * TSIZE - 20;
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(bx - 28, by - 11, 56, 15);
+        ctx.fillRect(nearNpc.x - 28, nearNpc.y - 44, 56, 15);
         ctx.font = '700 10px system-ui, sans-serif';
-        ctx.textAlign = 'center';
         ctx.fillStyle = '#111827';
-        ctx.fillText('[E] Talk', bx, by);
+        ctx.fillText('[E] Talk', nearNpc.x, nearNpc.y - 33);
       }
 
       ctx.restore();
-      drawMinimap();
+
+      // Minimap
+      mctx.drawImage(mmCache, 0, 0);
+      mctx.fillStyle = '#facc15';
+      mctx.fillRect(player.x * sx - 2.5, player.y * sy - 2.5, 5, 5);
     }
 
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
 
-  return { syncPlayer, syncPlayers, updateRemotePos };
+  return { syncPlayer };
 }
