@@ -3,8 +3,23 @@
  */
 import { drawCharacterSprite, drawJeepneySprite, drawTrainSprite } from './sprites.js?v=20';
 
-const ROOF_PALETTE = ['#c26a4a', '#7c8b99', '#c7b9a5', '#527988', '#b88b68', '#8c96a3'];
-const WALL_PALETTE = ['#8c462e', '#525f6b', '#948775', '#36525e', '#826045', '#616b78'];
+const BLDG_PALETTE = [
+  { roof: '#c26a4a', wall: '#8c462e' }, // Terracotta
+  { roof: '#7c8b99', wall: '#525f6b' }, // Galvanized steel
+  { roof: '#c7b9a5', wall: '#948775' }, // Warm cream
+  { roof: '#527988', wall: '#36525e' }, // Slate teal
+  { roof: '#b88b68', wall: '#826045' }, // Warm sand
+  { roof: '#8c96a3', wall: '#616b78' }, // Cool grey
+  { roof: '#6b8e78', wall: '#476352' }, // Sage green
+  { roof: '#b56576', wall: '#7d414e' }, // Dusty rose
+  { roof: '#d49a56', wall: '#966932' }, // Ochre
+  { roof: '#687996', wall: '#46546b' }  // Denim blue
+];
+
+function seededRng(x, y) {
+  const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
 
 function pointInPoly(px, py, pts) {
   let inside = false;
@@ -86,7 +101,11 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         const pull = Math.min(1.6, len * 0.15);
         return [px - (dx / len) * pull, py - (dy / len) * pull];
       });
-      cleanBuildings.push({ ...b, pts });
+      const r1 = seededRng(x0, y0);
+      const r2 = seededRng(x1, y1);
+      const wallH = Math.round(4 + r1 * 11); // 4..15px varied building heights
+      const palette = BLDG_PALETTE[Math.floor(r2 * BLDG_PALETTE.length)];
+      cleanBuildings.push({ ...b, pts, wallH, palette });
     }
     cleanBuildings.sort((a, b) => a.bbox[3] - b.bbox[3]);
   }
@@ -486,25 +505,24 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         drawJeepneySprite(ctx, jp.x, jp.y, jp.angle, j.color, CHAR_SCALE);
       }
 
-      // 4. 2.5D Extruded Buildings (Y-sorted North->South, clean inset gaps, WALL_H = 6)
-      const WALL_H = 6;
+      // 4. 2.5D Extruded Buildings (varied RNG heights upward from ground base, Y-sorted North->South)
       ctx.lineWidth = 1;
-      for (let i = 0; i < cleanBuildings.length; i++) {
-        const b = cleanBuildings[i];
+      for (const b of cleanBuildings) {
         const [x0, y0, x1, y1] = b.bbox;
-        if (x1 < vx0 || x0 > vx1 || y1 + WALL_H < vy0 || y0 > vy1) continue;
+        const wallH = b.wallH;
+        if (x1 < vx0 || x0 > vx1 || y1 < vy0 || y0 - wallH > vy1) continue;
 
-        const wallColor = b.name ? '#92400e' : WALL_PALETTE[i % WALL_PALETTE.length];
-        const roofColor = b.name ? '#d97706' : ROOF_PALETTE[i % ROOF_PALETTE.length];
+        const wallColor = b.name ? '#92400e' : b.palette.wall;
+        const roofColor = b.name ? '#d97706' : b.palette.roof;
 
-        // Ground shadow below base
+        // Ground shadow at base
         ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
         ctx.beginPath();
-        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 2, y + WALL_H + 2) : ctx.lineTo(x + 2, y + WALL_H + 2)));
+        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 3, y + 3) : ctx.lineTo(x + 3, y + 3)));
         ctx.closePath();
         ctx.fill();
 
-        // Extruded front/side wall quads connecting roof (y) to ground base (y + WALL_H)
+        // Extruded front/side wall quads rising upward from base (y) to roof (y - wallH)
         ctx.fillStyle = wallColor;
         ctx.strokeStyle = '#334155';
         for (let k = 0; k < b.pts.length - 1; k++) {
@@ -513,18 +531,18 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
           ctx.beginPath();
           ctx.moveTo(ax, ay);
           ctx.lineTo(bx, by);
-          ctx.lineTo(bx, by + WALL_H);
-          ctx.lineTo(ax, ay + WALL_H);
+          ctx.lineTo(bx, by - wallH);
+          ctx.lineTo(ax, ay - wallH);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
         }
 
-        // Raised Roof polygon
+        // Raised Roof polygon at (y - wallH)
         ctx.fillStyle = roofColor;
         ctx.strokeStyle = '#334155';
         ctx.beginPath();
-        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y - wallH) : ctx.lineTo(x, y - wallH)));
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -532,7 +550,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         // Subtle rooftop detail (AC unit / skylight) on larger buildings
         if (x1 - x0 > 32 && y1 - y0 > 28) {
           const cx = (x0 + x1) / 2;
-          const cy = (y0 + y1) / 2;
+          const cy = (y0 + y1) / 2 - wallH;
           ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
           ctx.fillRect(cx - 4, cy - 3, 8, 6);
         }
