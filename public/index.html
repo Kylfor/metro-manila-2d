@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Metro Manila 2D Explorer</title>
+  <link rel="stylesheet" href="./styles.css?v=1" />
+</head>
+<body>
+  <div id="login-overlay" class="overlay">
+    <form id="login-form" class="login-card" onsubmit="return false;">
+      <h1>Metro Manila 2D Explorer</h1>
+      <p class="subtitle">Walk geo-projected main roads, ride LRT-1, LRT-2 &amp; MRT-3, and unlock real urban &amp; historical facts.</p>
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" type="button" class="auth-tab active">Log In</button>
+        <button id="tab-register" type="button" class="auth-tab">Create Account</button>
+      </div>
+      <label>
+        <span>Username (3–18 chars: letters, numbers, _)</span>
+        <input id="login-name" type="text" minlength="3" maxlength="18" autocomplete="username" placeholder="ManilaExplorer" required />
+      </label>
+      <label>
+        <span>Password (8+ chars, 1 letter &amp; 1 number)</span>
+        <input id="login-password" type="password" minlength="8" maxlength="64" autocomplete="current-password" placeholder="••••••••" required />
+      </label>
+      <div id="auth-error" class="auth-error hidden" role="alert"></div>
+      <button id="auth-submit" type="submit">Log In</button>
+    </form>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <div class="hud-panel player-frame">
+    <div class="pf-head">
+      <strong id="hud-name">Explorer</strong>
+      <span id="hud-level" class="badge">Lv.1</span>
+    </div>
+    <div id="hud-location" class="location-readout">Rizal Park (Luneta)</div>
+    <div class="bar-row"><div class="bar"><div id="xp-fill" class="fill xp"></div></div><span id="hud-disc">1/35 Explored</span></div>
+  </div>
+
+  <div class="hud-panel minimap-frame">
+    <div class="mm-head">
+      <span>Metro Manila</span>
+      <span id="conn-mode" class="badge">Local</span>
+    </div>
+    <canvas id="minimap" width="160" height="128"></canvas>
+    <button id="passport-toggle" type="button" class="btn-inv">Passport (P)</button>
+  </div>
+
+  <div id="discovery-toast" class="hud-panel discovery-toast hidden">
+    <div id="toast-cat" class="toast-cat">Discovered</div>
+    <strong id="toast-title">Location</strong>
+    <p id="toast-fact"></p>
+  </div>
+
+  <div id="passport-drawer" class="hud-panel passport-drawer hidden">
+    <div class="drawer-title">Metro Manila Explorer Passport</div>
+    <div id="passport-list" class="passport-list"></div>
+  </div>
+
+  <div id="transit-modal" class="hud-panel transit-modal hidden">
+    <strong id="transit-title">Train Station</strong>
+    <p id="transit-fact" class="transit-fact"></p>
+    <div id="transit-list" class="transit-list"></div>
+    <button id="transit-close" type="button" class="btn-close">Step Off Platform</button>
+  </div>
+
+  <div class="hud-panel chat-frame">
+    <div id="chat-log" class="chat-log"></div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-input" type="text" maxlength="200" placeholder="Chat with nearby explorers..." />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>
