@@ -71,13 +71,6 @@ export const NPCS = [
     dialogue: 'Mainit pa ang taho! You’re standing right at Blumentritt corner Rizal Avenue—real OpenStreetMap streets all around you.'
   },
   {
-    id: 'lrt_guard',
-    name: 'LRT Station Guard',
-    x: 1068,
-    y: 1020,
-    dialogue: 'LRT-1 runs overhead along Rizal Avenue. Walk east on Blumentritt Road to see the PNR railroad crossing!'
-  },
-  {
     id: 'pnr_flagman',
     name: 'PNR Crossing Flagman',
     x: 1267,

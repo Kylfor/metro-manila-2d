@@ -365,9 +365,10 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Pass 1: Outer curb casing for all roads
+      // Pass 1: Outer curb casing for all roads (skip steps; drawn separately as LRT stairs)
       ctx.strokeStyle = '#9ca3af';
       for (const r of osm.roads) {
+        if (r.kind === 'steps') continue;
         ctx.lineWidth = roadWidth(r.kind) + 4;
         ctx.beginPath();
         r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
@@ -376,7 +377,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
       // Pass 2: Seamless asphalt fill for all roads (secondary first, primary on top)
       for (const r of osm.roads) {
-        if (['primary', 'trunk', 'secondary'].includes(r.kind)) continue;
+        if (r.kind === 'steps' || ['primary', 'trunk', 'secondary'].includes(r.kind)) continue;
         ctx.strokeStyle = '#525b68';
         ctx.lineWidth = roadWidth(r.kind);
         ctx.beginPath();
@@ -390,6 +391,23 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         ctx.beginPath();
         r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.stroke();
+      }
+
+      // Pass 2b: LRT-1 Station Stairs (OSM steps)
+      for (const r of osm.roads) {
+        if (r.kind !== 'steps') continue;
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+
+        ctx.save();
+        ctx.setLineDash([2, 3]);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 7;
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Pass 3: Yellow center dashes on primary/trunk roads
