@@ -86,6 +86,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
   }
 
   let player = null;
+  const ZOOM = 1.75;
   const keys = new Set();
   let clickTarget = null;
   let time = 0;
@@ -124,11 +125,13 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
   function getCamera() {
     if (!player) return { x: 0, y: 0 };
-    const maxCamX = Math.max(0, WORLD_W - canvas.width);
-    const maxCamY = Math.max(0, WORLD_H - canvas.height);
+    const viewW = canvas.width / ZOOM;
+    const viewH = canvas.height / ZOOM;
+    const maxCamX = Math.max(0, WORLD_W - viewW);
+    const maxCamY = Math.max(0, WORLD_H - viewH);
     return {
-      x: Math.max(0, Math.min(maxCamX, player.x - canvas.width / 2)),
-      y: Math.max(0, Math.min(maxCamY, player.y - canvas.height / 2))
+      x: Math.max(0, Math.min(maxCamX, player.x - viewW / 2)),
+      y: Math.max(0, Math.min(maxCamY, player.y - viewH / 2))
     };
   }
 
@@ -136,8 +139,8 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     if (!player) return;
     const rect = canvas.getBoundingClientRect();
     const cam = getCamera();
-    const wx = e.clientX - rect.left + cam.x;
-    const wy = e.clientY - rect.top + cam.y;
+    const wx = (e.clientX - rect.left) / ZOOM + cam.x;
+    const wy = (e.clientY - rect.top) / ZOOM + cam.y;
 
     const npc = npcs.find((n) => Math.hypot(n.x - wx, n.y - wy) < 28);
     if (npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 75) {
@@ -282,15 +285,18 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       }
 
       const cam = getCamera();
+      const viewW = canvas.width / ZOOM;
+      const viewH = canvas.height / ZOOM;
       const vx0 = cam.x - 40, vy0 = cam.y - 40;
-      const vx1 = cam.x + canvas.width + 40, vy1 = cam.y + canvas.height + 40;
+      const vx1 = cam.x + viewW + 40, vy1 = cam.y + viewH + 40;
 
       // Warm daylight concrete ground
       ctx.fillStyle = '#d6d3cd';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       ctx.save();
-      ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
+      ctx.scale(ZOOM, ZOOM);
+      ctx.translate(-cam.x, -cam.y);
 
       // 1. Roads with curb border + asphalt + yellow center dashes
       ctx.lineCap = 'round';
