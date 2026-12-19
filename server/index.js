@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { MAP_W, MAP_H, TILE_TYPE, buildManilaGrid, project } from '../public/js/manilaMap.js';
+import { MAP_W, MAP_H, TILE, AREA_INFO, buildBlumentrittGrid } from '../public/js/manilaMap.js';
 import { validateCredentials, hashPassword, verifyPassword, loadAccounts, saveAccounts } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,11 +17,9 @@ const MIME = {
   '.json': 'application/json; charset=utf-8'
 };
 
-const { grid, roadLabels, stations, landmarks } = buildManilaGrid();
-const LUNETA_SPAWN = project(14.5826, 120.9787);
-
+const { grid, spots } = buildBlumentrittGrid();
 const accounts = loadAccounts();
-const clients = new Map(); // ws -> playerId
+const clients = new Map();
 
 function getLevel(xp) {
   return 1 + Math.floor(xp / 100);
@@ -31,12 +29,13 @@ function createPlayer(name) {
   return {
     id: name.toLowerCase(),
     name,
-    x: LUNETA_SPAWN.x,
-    y: LUNETA_SPAWN.y,
+    area: AREA_INFO.id,
+    x: AREA_INFO.spawn.x,
+    y: AREA_INFO.spawn.y,
     facing: 'down',
     xp: 0,
     level: 1,
-    discovered: ['luneta']
+    discovered: []
   };
 }
 
@@ -48,9 +47,7 @@ function getOnlinePlayers() {
   const list = [];
   for (const [, pid] of clients.entries()) {
     const p = getPlayer(pid);
-    if (p) {
-      list.push({ id: p.id, name: p.name, x: p.x, y: p.y, facing: p.facing, level: p.level });
-    }
+    if (p) list.push({ id: p.id, name: p.name, x: p.x, y: p.y, facing: p.facing, level: p.level });
   }
   return list;
 }
@@ -66,39 +63,38 @@ function broadcastAll(msg, excludeWs = null) {
 }
 
 function checkDiscoveries(ws, player) {
-  const rx = Math.round(player.x);
-  const ry = Math.round(player.y);
   let changed = false;
-
-  const grant = (id, name, category, fact) => {
-    if (!player.discovered.includes(id)) {
-      player.discovered.push(id);
-      player.xp += 20;
-      player.level = getLevel(player.xp);
-      changed = true;
-      send(ws, { type: 'discovery', id, name, category, fact, xp: player.xp, level: player.level });
-    }
-  };
-
-  const road = roadLabels.get(`${rx},${ry}`);
-  if (road) grant(road.id, road.name, 'Main Road', road.fact);
-
-  for (const st of stations) {
-    if (Math.hypot(st.x - player.x, st.y - player.y) <= 1.5) {
-      grant(st.id, st.name, `${st.line} · ${st.city}`, st.fact);
-    }
-  }
-
-  for (const lm of landmarks) {
-    if (Math.hypot(lm.x - player.x, lm.y - player.y) <= 2.0) {
-      grant(lm.id, lm.name, `Landmark · ${lm.city}`, lm.fact);
+  for (const spot of spots) {
+    if (Math.hypot(spot.x - player.x, spot.y - player.y) <= spot.radius) {
+      if (!player.discovered.includes(spot.id)) {
+        player.discovered.push(spot.id);
+        player.xp += 20;
+        player.level = getLevel(player.xp);
+        changed = true;
+        send(ws, {
+          type: 'discovery',
+          id: spot.id,
+          name: spot.name,
+          category: spot.category,
+          fact: spot.fact,
+          xp: player.xp,
+          level: player.level
+        });
+      }
     }
   }
-
   if (changed) saveAccounts(accounts);
 }
 
 function completeAuth(ws, player) {
+  // Ensure existing accounts from older map reset cleanly to Blumentritt spawn if out of bounds
+  if (player.area !== AREA_INFO.id) {
+    player.area = AREA_INFO.id;
+    player.x = AREA_INFO.spawn.x;
+    player.y = AREA_INFO.spawn.y;
+    player.discovered = [];
+  }
+
   for (const [otherWs, otherPid] of clients.entries()) {
     if (otherPid === player.id && otherWs !== ws) {
       send(otherWs, { type: 'auth_error', error: 'Logged in from another location.' });
@@ -108,13 +104,9 @@ function completeAuth(ws, player) {
   }
 
   clients.set(ws, player.id);
-  send(ws, {
-    type: 'welcome',
-    player,
-    playersHere: getOnlinePlayers()
-  });
+  send(ws, { type: 'welcome', player, playersHere: getOnlinePlayers() });
   broadcastAll({ type: 'players_update', playersHere: getOnlinePlayers() }, ws);
-  broadcastAll({ type: 'log', text: `${player.name} began exploring Metro Manila.` }, ws);
+  broadcastAll({ type: 'log', text: `${player.name} arrived at Blumentritt × Rizal Ave.` }, ws);
 }
 
 const server = http.createServer((req, res) => {
@@ -174,30 +166,16 @@ wss.on('connection', (ws) => {
     if (!player) return;
 
     if (msg.type === 'move_pos') {
-      const nx = Math.max(1, Math.min(MAP_W - 2, Number(msg.x)));
-      const ny = Math.max(1, Math.min(MAP_H - 2, Number(msg.y)));
+      const nx = Math.max(0.5, Math.min(MAP_W - 1.5, Number(msg.x)));
+      const ny = Math.max(0.5, Math.min(MAP_H - 1.5, Number(msg.y)));
       if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
-      const tile = grid[Math.round(ny)]?.[Math.round(nx)];
-      if (tile === TILE_TYPE.WATER) return;
+      const t = grid[Math.round(ny)]?.[Math.round(nx)];
+      if (t === TILE.BUILDING || t === TILE.LRT_PIER || t === TILE.TREE) return;
 
       player.x = nx;
       player.y = ny;
       player.facing = msg.facing || player.facing;
       checkDiscoveries(ws, player);
-      broadcastAll({ type: 'player_pos', id: player.id, x: player.x, y: player.y, facing: player.facing }, ws);
-    } else if (msg.type === 'ride_train') {
-      const dest = stations.find((s) => s.id === msg.stationId);
-      const near = stations.find((s) => Math.hypot(s.x - player.x, s.y - player.y) <= 2.4);
-      if (!dest || !near) return;
-      const sameLine = dest.line === near.line || near.transfer === dest.id;
-      if (!sameLine) return;
-
-      player.x = dest.x;
-      player.y = dest.y;
-      saveAccounts(accounts);
-      checkDiscoveries(ws, player);
-      send(ws, { type: 'sync', player });
-      send(ws, { type: 'log', text: `Rode ${dest.line} to ${dest.name} (${dest.city}).` });
       broadcastAll({ type: 'player_pos', id: player.id, x: player.x, y: player.y, facing: player.facing }, ws);
     } else if (msg.type === 'chat') {
       const text = String(msg.text || '').trim().slice(0, 200);
@@ -217,5 +195,5 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`metro-manila-2d server running on http://localhost:${PORT}`);
+  console.log(`Blumentritt area server running on http://localhost:${PORT}`);
 });

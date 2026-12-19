@@ -1,261 +1,201 @@
 /**
- * Geographically projected Metro Manila 2D Tilemap (120 x 96).
- * Real WGS84 lat/lon coordinates are projected onto a walkable game grid.
+ * Area 1: LRT Blumentritt Station — Blumentritt Road corner Rizal Avenue (Santa Cruz, Manila).
+ * Detailed street-level 64 x 48 tilemap (1 tile ≈ 5 meters).
  */
 
-export const MAP_W = 120;
-export const MAP_H = 96;
+export const MAP_W = 64;
+export const MAP_H = 48;
 
-export const TILE_TYPE = {
-  CITY: 0,
+export const TILE = {
+  SIDEWALK: 0,
   ROAD: 1,
-  WATER: 2,
-  PARK: 3,
-  BRIDGE: 4,
-  RAIL: 5,
-  STATION: 6
+  CROSSWALK: 2,
+  BUILDING: 3,
+  MARKET: 4,
+  LRT_PIER: 5,
+  PNR_TRACK: 6,
+  STATION: 7,
+  TREE: 8
 };
 
-const LAT_MIN = 14.530;
-const LAT_MAX = 14.660;
-const LON_MIN = 120.966;
-const LON_MAX = 121.080;
+export const AREA_INFO = {
+  id: 'blumentritt',
+  name: 'Blumentritt × Rizal Avenue',
+  district: 'Santa Cruz, Manila',
+  spawn: { x: 25, y: 27 } // Right at the SW sidewalk corner of Rizal Ave & Blumentritt Rd
+};
 
-export function project(lat, lon) {
-  const x = Math.round(((lon - LON_MIN) / (LON_MAX - LON_MIN)) * (MAP_W - 8)) + 4;
-  const y = Math.round((1 - (lat - LAT_MIN) / (LAT_MAX - LAT_MIN)) * (MAP_H - 8)) + 4;
-  return {
-    x: Math.max(2, Math.min(MAP_W - 3, x)),
-    y: Math.max(2, Math.min(MAP_H - 3, y))
-  };
-}
-
-export const ROADS = [
+export const SPOTS = [
   {
-    id: 'edsa',
-    name: 'EDSA (Epifanio de los Santos Ave / C-4)',
-    fact: 'Opened in 1940 as Highway 54 and spanning 23.8 km, EDSA is Metro Manila’s primary circumferential artery linking Caloocan, Quezon City, San Juan, Mandaluyong, Makati, and Pasay.',
-    points: [
-      [14.6543, 120.9839], [14.6574, 121.0039], [14.6521, 121.0323],
-      [14.6426, 121.0387], [14.6195, 121.0511], [14.5878, 121.0567],
-      [14.5812, 121.0537], [14.5673, 121.0456], [14.5491, 121.0279],
-      [14.5378, 121.0022], [14.5351, 120.9822]
-    ]
+    id: 'lrt_blumentritt',
+    name: 'LRT-1 Blumentritt Station',
+    category: 'Elevated Rail · Line 1',
+    x: 29,
+    y: 19,
+    radius: 3.0,
+    fact: 'Opened in 1984 as part of Manila’s original LRT-1, Blumentritt Station sits directly above Rizal Avenue and links commuters to PNR Blumentritt below.'
   },
   {
-    id: 'roxas_blvd',
-    name: 'Roxas Boulevard',
-    fact: 'Tracing the curve of Manila Bay, Roxas Boulevard (formerly Dewey Boulevard) connects Intramuros and Luneta to Cultural Center of the Philippines and Pasay.',
-    points: [
-      [14.5896, 120.9746], [14.5826, 120.9787], [14.5612, 120.9876], [14.5351, 120.9920]
-    ]
-  },
-  {
-    id: 'taft_ave',
-    name: 'Taft Avenue',
-    fact: 'Named after US Governor-General William Howard Taft, this historic north-south corridor runs beneath LRT-1 past Manila City Hall, PGH, and De La Salle University.',
-    points: [
-      [14.5945, 120.9808], [14.5825, 120.9846], [14.5766, 120.9881],
-      [14.5633, 120.9948], [14.5477, 120.9986], [14.5376, 121.0006]
-    ]
-  },
-  {
-    id: 'rizal_ave',
+    id: 'rizal_avenue',
     name: 'Rizal Avenue (Avenida)',
-    fact: 'One of Manila’s oldest commercial spines, stretching north from Carriedo and Quiapo through Blumentritt all the way to Monumento.',
-    points: [
-      [14.5992, 120.9813], [14.6054, 120.9821], [14.6227, 120.9829], [14.6543, 120.9839]
-    ]
+    category: 'Main Arterial Road',
+    x: 29,
+    y: 34,
+    radius: 2.5,
+    fact: 'Named after Dr. Jose Rizal, Avenida Rizal was Manila’s premier commercial promenade before WWII and now carries the elevated LRT-1 viaduct.'
   },
   {
-    id: 'espana_quezon',
-    name: 'España Blvd & Quezon Avenue',
-    fact: 'Radial Road 7 runs northeast from Quiapo past the University of Santo Tomas (UST) and Welcome Rotonda into Quezon Memorial Circle.',
-    points: [
-      [14.5988, 120.9838], [14.6095, 120.9896], [14.6184, 121.0019],
-      [14.6426, 121.0387], [14.6514, 121.0493]
-    ]
+    id: 'blumentritt_road',
+    name: 'Blumentritt Road',
+    category: 'East–West Corridor',
+    x: 16,
+    y: 23,
+    radius: 2.5,
+    fact: 'Named after Ferdinand Blumentritt—the Austrian professor, ethnologist, and lifelong friend of Jose Rizal—linking Santa Cruz toward La Loma and España.'
   },
   {
-    id: 'aurora_recto',
-    name: 'Recto Ave & Aurora Boulevard',
-    fact: 'Radial Road 6 connects Manila’s University Belt and Divisoria eastward through Araneta Center–Cubao to Katipunan.',
-    points: [
-      [14.6020, 120.9705], [14.6036, 120.9835], [14.6009, 120.9926],
-      [14.6050, 121.0150], [14.6228, 121.0528], [14.6309, 121.0726]
-    ]
+    id: 'pnr_blumentritt',
+    name: 'PNR Blumentritt Station',
+    category: 'Commuter Rail · PNR',
+    x: 47,
+    y: 21,
+    radius: 2.8,
+    fact: 'Positioned along the historic 1892 Manila–Dagupan railway corridor, this ground-level station crosses Blumentritt Road just east of Rizal Avenue.'
   },
   {
-    id: 'ayala_bgc',
-    name: 'Ayala Avenue & McKinley / BGC',
-    fact: 'Once the runway of Nielson Field (Manila’s 1937 airport), Ayala Avenue is now Makati’s financial heart, linking east toward Bonifacio Global City.',
-    points: [
-      [14.5570, 121.0190], [14.5547, 121.0244], [14.5491, 121.0279],
-      [14.5508, 121.0504], [14.5520, 121.0640]
-    ]
+    id: 'blumentritt_market',
+    name: 'Blumentritt Public Market',
+    category: 'Neighborhood Landmark',
+    x: 38,
+    y: 31,
+    radius: 3.2,
+    fact: 'One of North Manila’s busiest wet and dry markets, famous for fresh produce from Bulacan and Pampanga arriving via the nearby rail and bus routes.'
   },
   {
-    id: 'katipunan',
-    name: 'Katipunan Avenue (C-5 North)',
-    fact: 'Running along Quezon City’s eastern ridge, Katipunan Avenue links UP Diliman, Ateneo, and Miriam College.',
-    points: [
-      [14.6549, 121.0685], [14.6390, 121.0720], [14.6309, 121.0726], [14.6150, 121.0715]
-    ]
+    id: 'jeepney_corner',
+    name: 'Blumentritt–Rizal Corner',
+    category: 'Transit Intersection',
+    x: 26,
+    y: 21,
+    radius: 2.2,
+    fact: 'A major transfer corner where jeepneys bound for Divisoria, Quiapo, Monumento, and Dimasalang meet LRT-1 commuters.'
   }
 ];
 
-export const STATIONS = [
-  // LRT-1 (Green)
-  { id: 'lrt1_monumento', name: 'Monumento Station', line: 'LRT-1', color: '#22c55e', lat: 14.6543, lon: 120.9839, city: 'Caloocan', fact: 'Northern hub of LRT-1 beside the Bonifacio Monument.' },
-  { id: 'lrt1_blumentritt', name: 'Blumentritt Station', line: 'LRT-1', color: '#22c55e', lat: 14.6227, lon: 120.9829, city: 'Manila', fact: 'Interchanges with PNR Blumentritt and serves Santa Cruz & Sampaloc.' },
-  { id: 'lrt1_djose', name: 'Doroteo Jose Station', line: 'LRT-1', color: '#22c55e', lat: 14.6054, lon: 120.9821, city: 'Manila', transfer: 'lrt2_recto', fact: 'Opened in 1984; connects via elevated walkway to LRT-2 Recto.' },
-  { id: 'lrt1_central', name: 'Central Terminal', line: 'LRT-1', color: '#22c55e', lat: 14.5928, lon: 120.9816, city: 'Manila', fact: 'Serves Intramuros, Manila City Hall, and Arroceros Forest Park.' },
-  { id: 'lrt1_un', name: 'United Nations Station', line: 'LRT-1', color: '#22c55e', lat: 14.5825, lon: 120.9846, city: 'Manila', fact: 'Gateway to Rizal Park (Luneta), National Museum, and NBI.' },
-  { id: 'lrt1_vitocruz', name: 'Vito Cruz Station', line: 'LRT-1', color: '#22c55e', lat: 14.5633, lon: 120.9948, city: 'Manila', fact: 'Serves De La Salle University, College of Saint Benilde, and Rizal Memorial.' },
-  { id: 'lrt1_edsa', name: 'EDSA Station (LRT-1)', line: 'LRT-1', color: '#22c55e', lat: 14.5388, lon: 121.0006, city: 'Pasay', transfer: 'mrt3_taft', fact: 'Major southern transfer linking LRT-1 directly to MRT-3 Taft Avenue.' },
-
-  // LRT-2 (Purple)
-  { id: 'lrt2_recto', name: 'Recto Station', line: 'LRT-2', color: '#a855f7', lat: 14.6036, lon: 120.9835, city: 'Manila', transfer: 'lrt1_djose', fact: 'Western terminus of LRT-2 in Manila’s University Belt.' },
-  { id: 'lrt2_legarda', name: 'Legarda Station', line: 'LRT-2', color: '#a855f7', lat: 14.6009, lon: 120.9926, city: 'Manila', fact: 'Serves San Beda, CEU, and Malacañang’s Sampaloc side.' },
-  { id: 'lrt2_vmapa', name: 'V. Mapa Station', line: 'LRT-2', color: '#a855f7', lat: 14.6041, lon: 121.0171, city: 'Manila', fact: 'Located in Santa Mesa near PUP and SM Sta. Mesa.' },
-  { id: 'lrt2_cubao', name: 'Cubao Station (LRT-2)', line: 'LRT-2', color: '#a855f7', lat: 14.6228, lon: 121.0528, city: 'Quezon City', transfer: 'mrt3_cubao', fact: 'Connects Araneta City to MRT-3 via Gateway Mall.' },
-  { id: 'lrt2_katipunan', name: 'Katipunan Station', line: 'LRT-2', color: '#a855f7', lat: 14.6309, lon: 121.0726, city: 'Quezon City', fact: 'The only underground station on the original LRT-2 line, serving UP & Ateneo.' },
-
-  // MRT-3 (Blue)
-  { id: 'mrt3_north', name: 'North Avenue Station', line: 'MRT-3', color: '#3b82f6', lat: 14.6521, lon: 121.0323, city: 'Quezon City', fact: 'Northern terminus of MRT-3 beside TriNoma and SM North EDSA.' },
-  { id: 'mrt3_qave', name: 'Quezon Avenue Station', line: 'MRT-3', color: '#3b82f6', lat: 14.6426, lon: 121.0387, city: 'Quezon City', fact: 'Located at the EDSA–Quezon Ave interchange near Centris.' },
-  { id: 'mrt3_cubao', name: 'Cubao Station (MRT-3)', line: 'MRT-3', color: '#3b82f6', lat: 14.6195, lon: 121.0511, city: 'Quezon City', transfer: 'lrt2_cubao', fact: 'Opened in 1999; central Quezon City hub linking to LRT-2.' },
-  { id: 'mrt3_ortigas', name: 'Ortigas Station', line: 'MRT-3', color: '#3b82f6', lat: 14.5878, lon: 121.0567, city: 'Mandaluyong', fact: 'Serves Ortigas Center, ADB, and SM Megamall.' },
-  { id: 'mrt3_guadalupe', name: 'Guadalupe Station', line: 'MRT-3', color: '#3b82f6', lat: 14.5673, lon: 121.0456, city: 'Makati', fact: 'Perched right beside the Pasig River and Guadalupe Bridge.' },
-  { id: 'mrt3_ayala', name: 'Ayala Station', line: 'MRT-3', color: '#3b82f6', lat: 14.5491, lon: 121.0279, city: 'Makati', fact: 'Direct access to Ayala Center, Makati CBD, and BGC buses.' },
-  { id: 'mrt3_taft', name: 'Taft Avenue Station', line: 'MRT-3', color: '#3b82f6', lat: 14.5376, lon: 121.0022, city: 'Pasay', transfer: 'lrt1_edsa', fact: 'Southern terminus of MRT-3, connected to LRT-1 EDSA Station.' }
+export const NPCS = [
+  {
+    id: 'lrt_guard',
+    name: 'LRT Station Guard',
+    x: 26,
+    y: 20,
+    dialogue: 'Northbound trains go to Monumento and Fernando Poe Jr.; Southbound heads to Carriedo, Taft, and Baclaran. Mind the steps up the concourse!'
+  },
+  {
+    id: 'taho_vendor',
+    name: 'Mang Ben (Taho Vendor)',
+    x: 24,
+    y: 27,
+    dialogue: 'Mainit pa ang taho! This corner has been busy since the 1980s when the LRT viaduct was built right over Avenida.'
+  },
+  {
+    id: 'pnr_flagman',
+    name: 'PNR Crossing Flagman',
+    x: 45,
+    y: 25,
+    dialogue: 'Watch both ways at the Blumentritt railroad crossing! PNR tracks here trace the old Manila–Dagupan line.'
+  },
+  {
+    id: 'market_vendor',
+    name: 'Aling Rosa (Market Stall)',
+    x: 37,
+    y: 28,
+    dialogue: 'Welcome to Blumentritt Market! Named after Jose Rizal’s close friend Ferdinand Blumentritt.'
+  }
 ];
 
-export const LANDMARKS = [
-  { id: 'intramuros', name: 'Intramuros (Walled City)', lat: 14.5896, lon: 120.9746, city: 'Manila', fact: 'Founded in 1571 at the mouth of the Pasig River, Intramuros is Manila’s historic 64-hectare walled core.' },
-  { id: 'luneta', name: 'Rizal Park (Luneta)', lat: 14.5826, lon: 120.9787, city: 'Manila', fact: 'A 58-hectare urban park by Manila Bay, site of Jose Rizal’s monument and Kilometer Zero.' },
-  { id: 'ust', name: 'University of Santo Tomas', lat: 14.6095, lon: 120.9896, city: 'Manila', fact: 'Founded in 1611, UST is Asia’s oldest existing university, anchoring España Boulevard.' },
-  { id: 'ayala_triangle', name: 'Ayala Triangle Gardens', lat: 14.5570, lon: 121.0235, city: 'Makati', fact: 'A green oasis in the heart of Makati CBD, bounded by Ayala Ave, Makati Ave, and Paseo de Roxas.' },
-  { id: 'bgc_high', name: 'Bonifacio High Street', lat: 14.5508, lon: 121.0504, city: 'Taguig (BGC)', fact: 'Pedestrian promenade in Bonifacio Global City, built on the former Fort Bonifacio military reserve.' },
-  { id: 'qc_circle', name: 'Quezon Memorial Circle', lat: 14.6514, lon: 121.0493, city: 'Quezon City', fact: 'A 27-hectare national park and elliptical traffic circle featuring the 66-meter Art Deco pylon.' },
-  { id: 'up_diliman', name: 'UP Diliman Academic Oval', lat: 14.6549, lon: 121.0685, city: 'Quezon City', fact: 'The 2.2-km tree-lined oval at the heart of the University of the Philippines’ flagship campus.' },
-  { id: 'moa_bay', name: 'SM Mall of Asia Bayfront', lat: 14.5351, lon: 120.9822, city: 'Pasay', fact: 'Reclaimed bayfront promenade famous for Manila Bay sunset views along Seaside Boulevard.' }
-];
+export function buildBlumentrittGrid() {
+  const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE.SIDEWALK));
 
-function drawLine(grid, x0, y0, x1, y1, val, width = 1) {
-  let dx = Math.abs(x1 - x0);
-  let dy = Math.abs(y1 - y0);
-  let sx = x0 < x1 ? 1 : -1;
-  let sy = y0 < y1 ? 1 : -1;
-  let err = dx - dy;
-
-  while (true) {
-    for (let ox = 0; ox < width; ox++) {
-      for (let oy = 0; oy < width; oy++) {
-        const tx = x0 + ox;
-        const ty = y0 + oy;
-        if (tx >= 1 && tx < MAP_W - 1 && ty >= 1 && ty < MAP_H - 1) {
-          grid[ty][tx] = val;
+  const fillRect = (x, y, w, h, val) => {
+    for (let yy = y; yy < y + h; yy++) {
+      for (let xx = x; xx < x + w; xx++) {
+        if (xx >= 0 && xx < MAP_W && yy >= 0 && yy < MAP_H) {
+          grid[yy][xx] = val;
         }
       }
     }
-    if (x0 === x1 && y0 === y1) break;
-    const e2 = 2 * err;
-    if (e2 > -dy) { err -= dy; x0 += sx; }
-    if (e2 < dx) { err += dx; y0 += sy; }
+  };
+
+  // 1. Rizal Avenue (North-South, x = 27..31)
+  fillRect(27, 0, 5, MAP_H, TILE.ROAD);
+
+  // 2. Blumentritt Road (East-West, y = 22..24)
+  fillRect(0, 22, MAP_W, 3, TILE.ROAD);
+
+  // 3. Secondary streets: Cavite St (north, y = 11..12), Antipolo St (south, y = 37..38), Leonor Rivera St (x = 41..42)
+  fillRect(0, 11, MAP_W, 2, TILE.ROAD);
+  fillRect(0, 37, MAP_W, 2, TILE.ROAD);
+  fillRect(41, 0, 2, MAP_H, TILE.ROAD);
+
+  // 4. Zebra Crosswalks at Rizal Ave x Blumentritt Rd
+  fillRect(27, 21, 5, 1, TILE.CROSSWALK);
+  fillRect(27, 25, 5, 1, TILE.CROSSWALK);
+  fillRect(26, 22, 1, 3, TILE.CROSSWALK);
+  fillRect(32, 22, 1, 3, TILE.CROSSWALK);
+
+  // 5. Elevated LRT-1 Viaduct Piers along Rizal Ave median (x = 29)
+  for (let y = 3; y < MAP_H; y += 6) {
+    if (y < 20 || y > 26) grid[y][29] = TILE.LRT_PIER;
   }
-}
 
-export function buildManilaGrid() {
-  const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE_TYPE.CITY));
-  const roadLabels = new Map(); // "x,y" -> road obj
+  // 6. LRT-1 Blumentritt Station footprint (straddling Rizal Ave north of Blumentritt Rd, y = 16..20, x = 26..32)
+  fillRect(27, 16, 5, 5, TILE.STATION);
+  // Station sidewalk stairs on West & East
+  grid[19][26] = TILE.STATION;
+  grid[19][32] = TILE.STATION;
 
-  // 1. Manila Bay (West coast)
-  for (let y = 0; y < MAP_H; y++) {
-    const bayEdge = y < 48 ? 6 : 8 + Math.floor((y - 48) * 0.14);
-    for (let x = 0; x < bayEdge; x++) {
-      grid[y][x] = TILE_TYPE.WATER;
-    }
-  }
+  // 7. PNR Tracks (North-South / slight east of Leonor Rivera, x = 47..48)
+  fillRect(47, 0, 2, MAP_H, TILE.PNR_TRACK);
+  // Keep Blumentritt, Cavite, Antipolo road crossings passable
+  fillRect(47, 22, 2, 3, TILE.ROAD);
+  fillRect(47, 11, 2, 2, TILE.ROAD);
+  fillRect(47, 37, 2, 2, TILE.ROAD);
+  // PNR Blumentritt Station platform
+  fillRect(45, 19, 2, 3, TILE.STATION);
 
-  // 2. Pasig River (winding East -> West)
-  const riverWaypoints = [
-    [14.555, 121.078], [14.565, 121.055], [14.569, 121.045],
-    [14.582, 121.028], [14.593, 121.005], [14.596, 120.982], [14.595, 120.968]
+  // 8. Blumentritt Public Market (SE block between Rizal Ave & Leonor Rivera, y = 28..35, x = 34..40)
+  fillRect(34, 29, 6, 6, TILE.MARKET);
+
+  // 9. Neighborhood Buildings (with sidewalks around every block!)
+  // NW Quadrant
+  fillRect(4, 3, 8, 6, TILE.BUILDING);
+  fillRect(15, 3, 9, 6, TILE.BUILDING);
+  fillRect(4, 14, 9, 6, TILE.BUILDING);
+  fillRect(16, 14, 8, 6, TILE.BUILDING);
+  // SW Quadrant
+  fillRect(4, 27, 8, 7, TILE.BUILDING);
+  fillRect(15, 27, 9, 7, TILE.BUILDING);
+  fillRect(4, 40, 10, 5, TILE.BUILDING);
+  fillRect(17, 40, 7, 5, TILE.BUILDING);
+  // NE Quadrant
+  fillRect(34, 3, 5, 6, TILE.BUILDING);
+  fillRect(34, 14, 5, 6, TILE.BUILDING);
+  fillRect(51, 3, 9, 6, TILE.BUILDING);
+  fillRect(51, 14, 9, 6, TILE.BUILDING);
+  // SE Quadrant
+  fillRect(51, 27, 9, 8, TILE.BUILDING);
+  fillRect(34, 40, 6, 5, TILE.BUILDING);
+  fillRect(51, 40, 9, 5, TILE.BUILDING);
+
+  // 10. Street Trees
+  const trees = [
+    [25, 15], [25, 29], [33, 15], [33, 27],
+    [13, 21], [13, 25], [20, 21], [20, 25],
+    [44, 15], [44, 29]
   ];
-  for (let i = 0; i < riverWaypoints.length - 1; i++) {
-    const a = project(...riverWaypoints[i]);
-    const b = project(...riverWaypoints[i + 1]);
-    drawLine(grid, a.x, a.y, b.x, b.y, TILE_TYPE.WATER, 2);
+  for (const [tx, ty] of trees) {
+    if (grid[ty]?.[tx] === TILE.SIDEWALK) grid[ty][tx] = TILE.TREE;
   }
 
-  // 3. Parks around landmarks
-  for (const lm of LANDMARKS) {
-    const p = project(lm.lat, lm.lon);
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const tx = p.x + dx;
-        const ty = p.y + dy;
-        if (tx > 1 && tx < MAP_W - 2 && ty > 1 && ty < MAP_H - 2 && grid[ty][tx] === TILE_TYPE.CITY) {
-          grid[ty][tx] = TILE_TYPE.PARK;
-        }
-      }
-    }
-  }
-
-  // 4. Main Roads (and Bridges where roads cross Pasig River)
-  for (const road of ROADS) {
-    for (let i = 0; i < road.points.length - 1; i++) {
-      const a = project(...road.points[i]);
-      const b = project(...road.points[i + 1]);
-      let x0 = a.x, y0 = a.y, x1 = b.x, y1 = b.y;
-      let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
-      let sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy;
-      while (true) {
-        if (x0 >= 1 && x0 < MAP_W - 1 && y0 >= 1 && y0 < MAP_H - 1) {
-          grid[y0][x0] = grid[y0][x0] === TILE_TYPE.WATER ? TILE_TYPE.BRIDGE : TILE_TYPE.ROAD;
-          roadLabels.set(`${x0},${y0}`, road);
-        }
-        if (x0 === x1 && y0 === y1) break;
-        const e2 = 2 * err;
-        if (e2 > -dy) { err -= dy; x0 += sx; }
-        if (e2 < dx) { err += dx; y0 += sy; }
-      }
-    }
-  }
-
-  // 5. Rail Lines & Stations
-  const lines = ['LRT-1', 'LRT-2', 'MRT-3'];
-  for (const lineName of lines) {
-    const lineStations = STATIONS.filter((s) => s.line === lineName);
-    for (let i = 0; i < lineStations.length - 1; i++) {
-      const a = project(lineStations[i].lat, lineStations[i].lon);
-      const b = project(lineStations[i + 1].lat, lineStations[i + 1].lon);
-      let x0 = a.x, y0 = a.y, x1 = b.x, y1 = b.y;
-      let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
-      let sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy;
-      while (true) {
-        if (x0 >= 1 && x0 < MAP_W - 1 && y0 >= 1 && y0 < MAP_H - 1) {
-          if (grid[y0][x0] === TILE_TYPE.CITY) grid[y0][x0] = TILE_TYPE.RAIL;
-        }
-        if (x0 === x1 && y0 === y1) break;
-        const e2 = 2 * err;
-        if (e2 > -dy) { err -= dy; x0 += sx; }
-        if (e2 < dx) { err += dx; y0 += sy; }
-      }
-    }
-  }
-
-  const projectedStations = STATIONS.map((s) => {
-    const p = project(s.lat, s.lon);
-    grid[p.y][p.x] = TILE_TYPE.STATION;
-    return { ...s, x: p.x, y: p.y };
-  });
-
-  const projectedLandmarks = LANDMARKS.map((lm) => {
-    const p = project(lm.lat, lm.lon);
-    return { ...lm, x: p.x, y: p.y };
-  });
-
-  return { grid, roadLabels, stations: projectedStations, landmarks: projectedLandmarks };
+  return { grid, spots: SPOTS, npcs: NPCS };
 }

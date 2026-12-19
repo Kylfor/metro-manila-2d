@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Metro Manila 2D Explorer</title>
-  <link rel="stylesheet" href="./styles.css?v=1" />
+  <title>Area 1: Blumentritt × Rizal Ave — Metro Manila 2D</title>
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
   <div id="login-overlay" class="overlay">
     <form id="login-form" class="login-card" onsubmit="return false;">
-      <h1>Metro Manila 2D Explorer</h1>
-      <p class="subtitle">Walk geo-projected main roads, ride LRT-1, LRT-2 &amp; MRT-3, and unlock real urban &amp; historical facts.</p>
+      <h1>Blumentritt × Rizal Ave</h1>
+      <p class="subtitle">Area 1: Street-level simulation of LRT-1 Blumentritt Station, PNR Crossing, and Blumentritt Market.</p>
       <div class="auth-tabs" role="tablist">
         <button id="tab-login" type="button" class="auth-tab active">Log In</button>
         <button id="tab-register" type="button" class="auth-tab">Create Account</button>
@@ -35,17 +35,17 @@
       <strong id="hud-name">Explorer</strong>
       <span id="hud-level" class="badge">Lv.1</span>
     </div>
-    <div id="hud-location" class="location-readout">Rizal Park (Luneta)</div>
-    <div class="bar-row"><div class="bar"><div id="xp-fill" class="fill xp"></div></div><span id="hud-disc">1/35 Explored</span></div>
+    <div id="hud-location" class="location-readout">Blumentritt × Rizal Ave</div>
+    <div class="bar-row"><div class="bar"><div id="xp-fill" class="fill xp"></div></div><span id="hud-disc">0/6 Spots</span></div>
   </div>
 
   <div class="hud-panel minimap-frame">
     <div class="mm-head">
-      <span>Metro Manila</span>
+      <span>Blumentritt</span>
       <span id="conn-mode" class="badge">Local</span>
     </div>
-    <canvas id="minimap" width="160" height="128"></canvas>
-    <button id="passport-toggle" type="button" class="btn-inv">Passport (P)</button>
+    <canvas id="minimap" width="160" height="120"></canvas>
+    <button id="passport-toggle" type="button" class="btn-inv">Area Log (P)</button>
   </div>
 
   <div id="discovery-toast" class="hud-panel discovery-toast hidden">
@@ -55,25 +55,24 @@
   </div>
 
   <div id="passport-drawer" class="hud-panel passport-drawer hidden">
-    <div class="drawer-title">Metro Manila Explorer Passport</div>
+    <div class="drawer-title">Blumentritt Area Spots</div>
     <div id="passport-list" class="passport-list"></div>
   </div>
 
-  <div id="transit-modal" class="hud-panel transit-modal hidden">
-    <strong id="transit-title">Train Station</strong>
-    <p id="transit-fact" class="transit-fact"></p>
-    <div id="transit-list" class="transit-list"></div>
-    <button id="transit-close" type="button" class="btn-close">Step Off Platform</button>
+  <div id="dialogue-box" class="hud-panel transit-modal hidden">
+    <strong id="dialogue-name">NPC</strong>
+    <p id="dialogue-text" class="transit-fact"></p>
+    <button id="dialogue-close" type="button" class="btn-close">Close</button>
   </div>
 
   <div class="hud-panel chat-frame">
     <div id="chat-log" class="chat-log"></div>
     <form id="chat-form" class="chat-form">
-      <input id="chat-input" type="text" maxlength="200" placeholder="Chat with nearby explorers..." />
+      <input id="chat-input" type="text" maxlength="200" placeholder="Chat..." />
       <button type="submit">Send</button>
     </form>
   </div>
 
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

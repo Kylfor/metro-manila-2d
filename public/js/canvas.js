@@ -1,12 +1,11 @@
-import { MAP_W, MAP_H, TILE_TYPE, buildManilaGrid } from './manilaMap.js';
+import { MAP_W, MAP_H, TILE, buildBlumentrittGrid } from './manilaMap.js';
 
-const TILE = 32;
+const TSIZE = 32;
 
-export function createManilaCanvas(canvas, minimap, callbacks) {
+export function createBlumentrittCanvas(canvas, minimap, callbacks) {
   const ctx = canvas.getContext('2d');
   const mctx = minimap.getContext('2d');
-
-  const { grid, roadLabels, stations, landmarks } = buildManilaGrid();
+  const { grid, spots, npcs } = buildBlumentrittGrid();
 
   let player = null;
   const remotes = new Map();
@@ -14,7 +13,7 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
   let clickTarget = null;
   let lastSent = 0;
   let time = 0;
-  let lastLocationKey = '';
+  let lastSpotLabel = '';
 
   function resize() {
     canvas.width = canvas.clientWidth || window.innerWidth;
@@ -38,8 +37,8 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
       clickTarget = null;
     } else if (k === 'e') {
       e.preventDefault();
-      const st = getNearestStation();
-      if (st) callbacks.onOpenTransit(st);
+      const npc = getNearestNpc();
+      if (npc) callbacks.onNpcDialogue(npc);
     } else if (k === 'p') {
       e.preventDefault();
       callbacks.onTogglePassport();
@@ -50,11 +49,11 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
 
   function getCamera() {
     if (!player) return { x: 0, y: 0 };
-    const maxCamX = Math.max(0, MAP_W * TILE - canvas.width);
-    const maxCamY = Math.max(0, MAP_H * TILE - canvas.height);
+    const maxCamX = Math.max(0, MAP_W * TSIZE - canvas.width);
+    const maxCamY = Math.max(0, MAP_H * TSIZE - canvas.height);
     return {
-      x: Math.max(0, Math.min(maxCamX, player.x * TILE - canvas.width / 2)),
-      y: Math.max(0, Math.min(maxCamY, player.y * TILE - canvas.height / 2))
+      x: Math.max(0, Math.min(maxCamX, player.x * TSIZE - canvas.width / 2)),
+      y: Math.max(0, Math.min(maxCamY, player.y * TSIZE - canvas.height / 2))
     };
   }
 
@@ -62,41 +61,44 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
     if (!player) return;
     const rect = canvas.getBoundingClientRect();
     const cam = getCamera();
-    const wx = (e.clientX - rect.left + cam.x) / TILE;
-    const wy = (e.clientY - rect.top + cam.y) / TILE;
+    const wx = (e.clientX - rect.left + cam.x) / TSIZE;
+    const wy = (e.clientY - rect.top + cam.y) / TSIZE;
 
-    const st = stations.find((s) => Math.hypot(s.x - wx, s.y - wy) < 1.2);
-    if (st && Math.hypot(st.x - player.x, st.y - player.y) <= 2.4) {
-      callbacks.onOpenTransit(st);
+    const npc = npcs.find((n) => Math.hypot(n.x - wx, n.y - wy) < 1.1);
+    if (npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 2.4) {
+      callbacks.onNpcDialogue(npc);
       return;
     }
 
     clickTarget = {
-      x: Math.max(1.2, Math.min(MAP_W - 1.2, wx)),
-      y: Math.max(1.2, Math.min(MAP_H - 1.2, wy))
+      x: Math.max(0.8, Math.min(MAP_W - 0.8, wx)),
+      y: Math.max(0.8, Math.min(MAP_H - 0.8, wy))
     };
   });
 
-  function getNearestStation() {
+  function isBlocked(x, y) {
+    const t = grid[Math.round(y)]?.[Math.round(x)];
+    return t === TILE.BUILDING || t === TILE.LRT_PIER || t === TILE.TREE;
+  }
+
+  function getNearestNpc() {
     if (!player) return null;
-    return stations.find((s) => Math.hypot(s.x - player.x, s.y - player.y) <= 2.2) || null;
+    return npcs.find((n) => Math.hypot(n.x - player.x, n.y - player.y) <= 2.2) || null;
   }
 
   function updateLocationReadout() {
     if (!player) return;
-    const rx = Math.round(player.x);
-    const ry = Math.round(player.y);
-    const st = stations.find((s) => Math.hypot(s.x - player.x, s.y - player.y) <= 1.5);
-    const lm = landmarks.find((l) => Math.hypot(l.x - player.x, l.y - player.y) <= 2.2);
-    const rd = roadLabels.get(`${rx},${ry}`);
+    const spot = spots.find((s) => Math.hypot(s.x - player.x, s.y - player.y) <= s.radius);
+    let label = 'Blumentritt × Rizal Ave · Santa Cruz';
+    if (spot) label = `${spot.name} (${spot.category})`;
+    else if (Math.round(player.x) >= 27 && Math.round(player.x) <= 31) label = 'Rizal Avenue (Avenida)';
+    else if (Math.round(player.y) >= 22 && Math.round(player.y) <= 24) label = 'Blumentritt Road';
+    else if (Math.round(player.y) >= 11 && Math.round(player.y) <= 12) label = 'Cavite Street';
+    else if (Math.round(player.y) >= 37 && Math.round(player.y) <= 38) label = 'Antipolo Street';
+    else if (Math.round(player.x) >= 41 && Math.round(player.x) <= 42) label = 'Leonor Rivera Street';
 
-    let label = 'Metro Manila';
-    if (st) label = `${st.name} (${st.line} · ${st.city})`;
-    else if (lm) label = `${lm.name} (${lm.city})`;
-    else if (rd) label = rd.name;
-
-    if (label !== lastLocationKey) {
-      lastLocationKey = label;
+    if (label !== lastSpotLabel) {
+      lastSpotLabel = label;
       callbacks.onLocationChange(label);
     }
   }
@@ -124,8 +126,8 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
   }
 
   function drawCharacter(x, y, name, color, moving) {
-    const px = x * TILE;
-    const py = y * TILE;
+    const px = x * TSIZE + 16;
+    const py = y * TSIZE + 16;
     const bob = moving ? Math.sin(time * 14) * 2 : 0;
 
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -153,24 +155,20 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
     const sx = mw / MAP_W;
     const sy = mh / MAP_H;
 
-    for (let y = 0; y < MAP_H; y += 2) {
-      for (let x = 0; x < MAP_W; x += 2) {
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
         const t = grid[y][x];
-        if (t === TILE_TYPE.WATER) mctx.fillStyle = '#0c4a6e';
-        else if (t === TILE_TYPE.ROAD || t === TILE_TYPE.BRIDGE) mctx.fillStyle = '#64748b';
-        else if (t === TILE_TYPE.PARK) mctx.fillStyle = '#166534';
-        else mctx.fillStyle = '#1e2430';
-        mctx.fillRect(x * sx, y * sy, sx * 2 + 0.5, sy * 2 + 0.5);
+        if (t === TILE.ROAD || t === TILE.CROSSWALK) mctx.fillStyle = '#475569';
+        else if (t === TILE.BUILDING) mctx.fillStyle = '#1e293b';
+        else if (t === TILE.MARKET) mctx.fillStyle = '#b45309';
+        else if (t === TILE.STATION) mctx.fillStyle = '#22c55e';
+        else if (t === TILE.PNR_TRACK) mctx.fillStyle = '#78350f';
+        else mctx.fillStyle = '#334155';
+        mctx.fillRect(x * sx, y * sy, sx + 0.5, sy + 0.5);
       }
     }
-
-    for (const st of stations) {
-      mctx.fillStyle = st.color;
-      mctx.fillRect(st.x * sx - 1.5, st.y * sy - 1.5, 3, 3);
-    }
-
     mctx.fillStyle = '#facc15';
-    mctx.fillRect(player.x * sx - 2.5, player.y * sy - 2.5, 5, 5);
+    mctx.fillRect(player.x * sx - 2, player.y * sy - 2, 5, 5);
   }
 
   let last = performance.now();
@@ -187,8 +185,7 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
       if (keys.has('d') || keys.has('arrowright')) dx += 1;
 
       let moving = false;
-      const curTile = grid[Math.round(player.y)]?.[Math.round(player.x)];
-      const speed = curTile === TILE_TYPE.ROAD || curTile === TILE_TYPE.BRIDGE ? 8.5 : 6.2;
+      const speed = 5.4;
 
       if (dx !== 0 || dy !== 0) {
         const l = Math.hypot(dx, dy);
@@ -202,10 +199,10 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
       }
 
       if (moving) {
-        const nx = Math.max(1.2, Math.min(MAP_W - 1.2, player.x + dx * speed * dt));
-        const ny = Math.max(1.2, Math.min(MAP_H - 1.2, player.y + dy * speed * dt));
-        if (grid[Math.round(player.y)]?.[Math.round(nx)] !== TILE_TYPE.WATER) player.x = nx;
-        if (grid[Math.round(ny)]?.[Math.round(player.x)] !== TILE_TYPE.WATER) player.y = ny;
+        const nx = Math.max(0.8, Math.min(MAP_W - 1.8, player.x + dx * speed * dt));
+        const ny = Math.max(0.8, Math.min(MAP_H - 1.8, player.y + dy * speed * dt));
+        if (!isBlocked(nx, player.y)) player.x = nx;
+        if (!isBlocked(player.x, ny)) player.y = ny;
         player.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
         updateLocationReadout();
 
@@ -221,86 +218,105 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
       }
 
       const cam = getCamera();
-      ctx.fillStyle = '#0f141c';
+      ctx.fillStyle = '#0f172a';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       ctx.save();
       ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-      // Viewport culling
-      const startX = Math.max(0, Math.floor(cam.x / TILE) - 1);
-      const endX = Math.min(MAP_W - 1, Math.ceil((cam.x + canvas.width) / TILE) + 1);
-      const startY = Math.max(0, Math.floor(cam.y / TILE) - 1);
-      const endY = Math.min(MAP_H - 1, Math.ceil((cam.y + canvas.height) / TILE) + 1);
+      const startX = Math.max(0, Math.floor(cam.x / TSIZE) - 1);
+      const endX = Math.min(MAP_W - 1, Math.ceil((cam.x + canvas.width) / TSIZE) + 1);
+      const startY = Math.max(0, Math.floor(cam.y / TSIZE) - 1);
+      const endY = Math.min(MAP_H - 1, Math.ceil((cam.y + canvas.height) / TSIZE) + 1);
 
       for (let y = startY; y <= endY; y++) {
         for (let x = startX; x <= endX; x++) {
           const t = grid[y][x];
-          const px = x * TILE;
-          const py = y * TILE;
-          if (t === TILE_TYPE.WATER) {
-            ctx.fillStyle = '#0c4a6e';
-            ctx.fillRect(px, py, TILE, TILE);
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-            if ((x + y) % 3 === 0) ctx.fillRect(px + 6, py + 14 + Math.sin(time * 2 + x) * 2, 14, 2);
-          } else if (t === TILE_TYPE.ROAD) {
+          const px = x * TSIZE;
+          const py = y * TSIZE;
+
+          if (t === TILE.SIDEWALK) {
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+            ctx.strokeRect(px, py, TSIZE, TSIZE);
+          } else if (t === TILE.ROAD) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            if (x === 29) {
+              ctx.fillStyle = '#eab308';
+              ctx.fillRect(px + 15, py, 2, TSIZE);
+            } else if (y === 23) {
+              ctx.fillStyle = '#eab308';
+              ctx.fillRect(px, py + 15, TSIZE, 2);
+            }
+          } else if (t === TILE.CROSSWALK) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(px + 4, py + 4, 24, 6);
+            ctx.fillRect(px + 4, py + 18, 24, 6);
+          } else if (t === TILE.BUILDING) {
             ctx.fillStyle = '#334155';
-            ctx.fillRect(px, py, TILE, TILE);
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
-            ctx.fillRect(px + 13, py + 15, 6, 2);
-          } else if (t === TILE_TYPE.BRIDGE) {
+            ctx.fillRect(px, py, TSIZE, TSIZE);
             ctx.fillStyle = '#475569';
-            ctx.fillRect(px, py, TILE, TILE);
+            ctx.fillRect(px + 2, py + 2, TSIZE - 4, TSIZE - 6);
+          } else if (t === TILE.MARKET) {
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            ctx.fillStyle = (x + y) % 2 === 0 ? '#ea580c' : '#d97706';
+            ctx.fillRect(px + 3, py + 3, TSIZE - 6, TSIZE - 6);
+          } else if (t === TILE.LRT_PIER) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
             ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(px, py, TILE, 2);
-            ctx.fillRect(px, py + TILE - 2, TILE, 2);
-          } else if (t === TILE_TYPE.PARK) {
-            ctx.fillStyle = '#14532d';
-            ctx.fillRect(px, py, TILE, TILE);
+            ctx.fillRect(px + 6, py + 6, 20, 20);
+          } else if (t === TILE.PNR_TRACK) {
+            ctx.fillStyle = '#292524';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(px + 4, py + 6, 24, 4);
+            ctx.fillRect(px + 4, py + 20, 24, 4);
+            ctx.fillStyle = '#a8a29e';
+            ctx.fillRect(px + 8, py, 3, TSIZE);
+            ctx.fillRect(px + 21, py, 3, TSIZE);
+          } else if (t === TILE.STATION) {
+            ctx.fillStyle = '#166534';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            ctx.strokeStyle = '#22c55e';
+            ctx.strokeRect(px + 2, py + 2, TSIZE - 4, TSIZE - 4);
+          } else if (t === TILE.TREE) {
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(px, py, TSIZE, TSIZE);
+            ctx.fillStyle = '#15803d';
+            ctx.beginPath(); ctx.arc(px + 16, py + 16, 11, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#22c55e';
-            if ((x * 7 + y) % 4 === 0) ctx.fillRect(px + 10, py + 10, 8, 8);
-          } else if (t === TILE_TYPE.RAIL) {
-            ctx.fillStyle = '#1f2937';
-            ctx.fillRect(px, py, TILE, TILE);
-            ctx.fillStyle = '#6b7280';
-            ctx.fillRect(px + 8, py + 14, 16, 4);
-          } else if (t === TILE_TYPE.STATION) {
-            ctx.fillStyle = '#334155';
-            ctx.fillRect(px, py, TILE, TILE);
-          } else {
-            ctx.fillStyle = '#1e2430';
-            ctx.fillRect(px, py, TILE, TILE);
-            ctx.strokeStyle = 'rgba(255,255,255,0.03)';
-            ctx.strokeRect(px, py, TILE, TILE);
+            ctx.beginPath(); ctx.arc(px + 14, py + 14, 6, 0, Math.PI * 2); ctx.fill();
           }
         }
       }
 
-      // Draw Landmarks
-      for (const lm of landmarks) {
-        if (lm.x < startX - 2 || lm.x > endX + 2 || lm.y < startY - 2 || lm.y > endY + 2) continue;
-        const lx = lm.x * TILE + 16;
-        const ly = lm.y * TILE + 16;
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
-        ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fef08a';
-        ctx.fillText(lm.name, lx, ly + 18);
-      }
+      // Elevated LRT-1 Viaduct shadow/deck above Rizal Avenue (x = 28..30)
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.fillRect(28 * TSIZE, 0, 3 * TSIZE, MAP_H * TSIZE);
+      ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(28 * TSIZE, 0, 3 * TSIZE, MAP_H * TSIZE);
 
-      // Draw Stations
-      for (const st of stations) {
-        if (st.x < startX - 2 || st.x > endX + 2 || st.y < startY - 2 || st.y > endY + 2) continue;
-        const sx = st.x * TILE;
-        const sy = st.y * TILE;
-        ctx.fillStyle = st.color;
-        ctx.fillRect(sx + 4, sy + 4, 24, 24);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 4, sy + 4, 24, 24);
-        ctx.font = '700 9px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
-        ctx.fillText(st.line, sx + 16, sy + 19);
-        ctx.font = '600 10px system-ui, sans-serif';
-        ctx.fillText(st.name, sx + 16, sy + 38);
+      // Street & Landmark Labels
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText('LRT-1 BLUMENTRITT', 29.5 * TSIZE, 15.5 * TSIZE);
+      ctx.fillText('BLUMENTRITT MARKET', 37 * TSIZE, 28.5 * TSIZE);
+      ctx.fillText('PNR BLUMENTRITT', 46.5 * TSIZE, 18.5 * TSIZE);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('BLUMENTRITT RD', 14 * TSIZE, 23.5 * TSIZE);
+      ctx.fillText('RIZAL AVE (AVENIDA)', 29.5 * TSIZE, 33.5 * TSIZE);
+
+      // NPCs
+      for (const npc of npcs) {
+        drawCharacter(npc.x, npc.y, npc.name, '#eab308', false);
       }
 
       // Remote players
@@ -311,15 +327,17 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
       // Local player
       drawCharacter(player.x, player.y, player.name, '#60a5fa', moving);
 
-      // [E] Board Train prompt
-      const nearSt = getNearestStation();
-      if (nearSt) {
-        const bx = nearSt.x * TILE + 16;
-        const by = nearSt.y * TILE - 10;
+      // [E] Talk prompt
+      const nearNpc = getNearestNpc();
+      if (nearNpc) {
+        const bx = nearNpc.x * TSIZE + 16;
+        const by = nearNpc.y * TSIZE - 20;
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(bx - 42, by - 11, 84, 15);
-        ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#111827';
-        ctx.fillText('[E] Board Train', bx, by);
+        ctx.fillRect(bx - 28, by - 11, 56, 15);
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#111827';
+        ctx.fillText('[E] Talk', bx, by);
       }
 
       ctx.restore();
@@ -330,5 +348,5 @@ export function createManilaCanvas(canvas, minimap, callbacks) {
   }
   requestAnimationFrame(loop);
 
-  return { syncPlayer, syncPlayers, updateRemotePos, getNearestStation };
+  return { syncPlayer, syncPlayers, updateRemotePos };
 }
