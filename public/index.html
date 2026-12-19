@@ -4,54 +4,126 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Area 1: Blumentritt × Rizal Ave — Metro Manila 2D</title>
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=24" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <div class="hud-panel player-frame">
-    <div class="pf-head">
-      <strong id="hud-name">Explorer</strong>
-      <span id="hud-level" class="badge">Lv.1</span>
+  <!-- Top-Left: stein.world-style Player Frame -->
+  <div class="top-left-cluster">
+    <div class="stein-panel player-frame">
+      <div class="pf-header">
+        <span id="hud-name" class="outlined-text">Explorer</span>
+        <span id="hud-level" class="outlined-text">1</span>
+      </div>
+      <div class="stein-bar bar-red">
+        <div id="hp-fill" class="bar-fill" style="width: 100%"></div>
+        <span id="hp-text" class="bar-label outlined-text">100/100</span>
+      </div>
+      <div class="stein-bar bar-gold">
+        <div id="stamina-fill" class="bar-fill" style="width: 100%"></div>
+        <span id="stamina-text" class="bar-label outlined-text">100/100</span>
+      </div>
+      <div class="stein-bar bar-blue">
+        <div id="xp-fill" class="bar-fill" style="width: 0%"></div>
+        <span id="xp-text" class="bar-label outlined-text">0/100</span>
+      </div>
     </div>
-    <div id="hud-location" class="location-readout">Blumentritt × Rizal Ave</div>
-    <div class="bar-row"><div class="bar"><div id="xp-fill" class="fill xp"></div></div><span id="hud-disc">0/6 Spots</span></div>
+    <button id="loc-toggle" type="button" class="stein-mini-btn" title="Toggle Street & Area Info">+</button>
+    <div id="loc-pill" class="stein-panel loc-pill">
+      <span id="hud-location">Blumentritt × Rizal Ave</span>
+    </div>
   </div>
 
-  <div class="hud-panel minimap-frame">
-    <div class="mm-head">
-      <span>Blumentritt</span>
-      <span id="conn-mode" class="badge">Local</span>
+  <!-- Top-Right: Minimap & Floating Quest Tracker -->
+  <div class="top-right-cluster">
+    <div id="minimap-wrap" class="stein-panel minimap-frame">
+      <div class="mm-header">
+        <span>Blumentritt</span>
+        <span id="conn-mode" class="mm-tag">OSM</span>
+      </div>
+      <canvas id="minimap" width="160" height="120"></canvas>
     </div>
-    <canvas id="minimap" width="160" height="120"></canvas>
-    <button id="passport-toggle" type="button" class="btn-inv">Area Log (P)</button>
+
+    <div class="quest-tracker" aria-label="Area Objectives">
+      <div class="qt-title">Blumentritt Explorer</div>
+      <div id="hud-disc" class="qt-sub">0/6 Spots Discovered</div>
+      <div class="qt-title qt-next">Local Locals</div>
+      <div class="qt-sub">Press [E] near NPCs to chat</div>
+    </div>
   </div>
 
-  <div id="discovery-toast" class="hud-panel discovery-toast hidden">
+  <!-- Discovery Banner (Parchment RPG Toast) -->
+  <div id="discovery-toast" class="stein-panel discovery-toast hidden">
     <div id="toast-cat" class="toast-cat">Discovered</div>
     <strong id="toast-title">Location</strong>
     <p id="toast-fact"></p>
   </div>
 
-  <div id="passport-drawer" class="hud-panel passport-drawer hidden">
-    <div class="drawer-title">Blumentritt Area Spots</div>
+  <!-- Passport / Area Log Window -->
+  <div id="passport-drawer" class="stein-panel rpg-window passport-drawer hidden">
+    <div class="window-header">
+      <span>Blumentritt Area Log</span>
+      <button id="passport-close" type="button" class="win-x" aria-label="Close">×</button>
+    </div>
     <div id="passport-list" class="passport-list"></div>
   </div>
 
-  <div id="dialogue-box" class="hud-panel transit-modal hidden">
-    <strong id="dialogue-name">NPC</strong>
-    <p id="dialogue-text" class="transit-fact"></p>
-    <button id="dialogue-close" type="button" class="btn-close">Close</button>
+  <!-- Help / Controls Window -->
+  <div id="help-modal" class="stein-panel rpg-window help-modal hidden">
+    <div class="window-header">
+      <span>Controls &amp; Guide</span>
+      <button id="help-close" type="button" class="win-x" aria-label="Close">×</button>
+    </div>
+    <div class="help-body">
+      <p><strong>WASD / Arrow Keys / Click:</strong> Walk around Blumentritt × Rizal Ave</p>
+      <p><strong>E (or Click NPC):</strong> Talk to local vendors &amp; flagmen</p>
+      <p><strong>P:</strong> Open Area Log / Explorer Passport</p>
+      <p><strong>M:</strong> Toggle Minimap</p>
+      <p><strong>1–4:</strong> Quick hotbar shortcuts</p>
+    </div>
   </div>
 
-  <div class="hud-panel chat-frame">
-    <div id="chat-log" class="chat-log"></div>
-    <form id="chat-form" class="chat-form">
-      <input id="chat-input" type="text" maxlength="200" placeholder="Chat..." />
-      <button type="submit">Send</button>
-    </form>
+  <!-- NPC Dialogue Window -->
+  <div id="dialogue-box" class="stein-panel rpg-window dialogue-box hidden">
+    <div class="window-header">
+      <span id="dialogue-name">NPC</span>
+      <button id="dialogue-close" type="button" class="win-x" aria-label="Close">×</button>
+    </div>
+    <p id="dialogue-text" class="dialogue-text"></p>
   </div>
 
-  <script type="module" src="./js/app.js?v=23"></script>
+  <!-- Bottom-Left: stein.world-style Tabbed Chat -->
+  <div id="chat-wrapper" class="chat-wrapper">
+    <button id="chat-collapse-btn" type="button" class="stein-icon-btn chat-bubble-btn" title="Toggle Chat"></button>
+    <div id="chat-body" class="chat-body">
+      <div class="chat-tabs">
+        <button id="chat-tab-general" type="button" class="chat-tab active">General</button>
+        <button id="chat-tab-service" type="button" class="chat-tab">Service</button>
+      </div>
+      <div id="chat-log" class="chat-log"></div>
+      <form id="chat-form" class="chat-input-bar">
+        <span class="zone-pill">Blumentritt</span>
+        <input id="chat-input" type="text" maxlength="200" placeholder="Message" />
+        <button type="submit" class="stein-btn-send">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bottom-Center: Action Hotbar with Top XP Strip -->
+  <div class="stein-panel hotbar-frame">
+    <div class="hotbar-xp-track">
+      <div id="hotbar-xp-fill" class="hotbar-xp-fill" style="width: 0%"></div>
+    </div>
+    <div id="hotbar-slots" class="hotbar-slots"></div>
+  </div>
+
+  <!-- Bottom-Right: Menu Icon Dock -->
+  <div id="menu-dock" class="stein-panel menu-dock"></div>
+
+  <script type="module" src="./js/app.js?v=24"></script>
 </body>
 </html>
