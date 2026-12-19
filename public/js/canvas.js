@@ -268,7 +268,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       if (keys.has('d') || keys.has('arrowright')) dx += 1;
 
       let moving = false;
-      const speed = 19; // ~2 seconds to cross a 38-unit primary street
+      const speed = 165;
 
       if (dx !== 0 || dy !== 0) {
         const l = Math.hypot(dx, dy);
