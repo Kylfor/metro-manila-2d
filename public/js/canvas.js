@@ -412,7 +412,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         drawVehicle(lrtPos.x, lrtPos.y, lrtPos.angle, 54, 14, '#22c55e', '#dcfce7');
       }
 
-      // 6. Clean Street Name Labels
+      // 6. Clean Street Name Labels (scaled to match character size, ~13px on screen)
       const labeled = new Set();
       ctx.font = '600 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -421,26 +421,35 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         const mid = r.pts[Math.floor(r.pts.length / 2)];
         if (mid[0] < vx0 || mid[0] > vx1 || mid[1] < vy0 || mid[1] > vy1) continue;
         labeled.add(r.name);
+        ctx.save();
+        ctx.translate(mid[0], mid[1]);
+        ctx.scale(CHAR_SCALE, CHAR_SCALE);
         const w = ctx.measureText(r.name).width + 10;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-        ctx.fillRect(mid[0] - w / 2, mid[1] - 8, w, 15);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillRect(-w / 2, -8, w, 15);
         ctx.fillStyle = '#f8fafc';
-        ctx.fillText(r.name, mid[0], mid[1] + 3);
+        ctx.fillText(r.name, 0, 3);
+        ctx.restore();
       }
 
-      // 7. Station & Landmark Pins
+      // 7. Station & Landmark Pins (scaled cleanly)
       for (const sp of spots) {
         if (sp.x < vx0 || sp.x > vx1 || sp.y < vy0 || sp.y > vy1) continue;
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.scale(CHAR_SCALE, CHAR_SCALE);
         ctx.fillStyle = sp.id.includes('lrt') ? '#16a34a' : sp.id.includes('pnr') ? '#ea580c' : '#eab308';
-        ctx.beginPath(); ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
 
-        const w = ctx.measureText(sp.name).width + 10;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.fillRect(sp.x - w / 2, sp.y - 25, w, 15);
         ctx.font = '700 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        const w = ctx.measureText(sp.name).width + 10;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.fillRect(-w / 2, -25, w, 15);
         ctx.fillStyle = '#fde047';
-        ctx.fillText(sp.name, sp.x, sp.y - 14);
+        ctx.fillText(sp.name, 0, -14);
+        ctx.restore();
       }
 
       // 8. NPCs & Player
@@ -451,11 +460,16 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
       const nearNpc = getNearestNpc();
       if (nearNpc) {
+        ctx.save();
+        ctx.translate(nearNpc.x, nearNpc.y);
+        ctx.scale(CHAR_SCALE, CHAR_SCALE);
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(nearNpc.x - 28, nearNpc.y - 44, 56, 15);
+        ctx.fillRect(-28, -44, 56, 15);
         ctx.font = '700 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#111827';
-        ctx.fillText('[E] Talk', nearNpc.x, nearNpc.y - 33);
+        ctx.fillText('[E] Talk', 0, -33);
+        ctx.restore();
       }
 
       ctx.restore();
