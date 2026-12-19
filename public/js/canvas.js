@@ -1,7 +1,7 @@
 /**
  * Clean, lively daylight vector-canvas renderer for real OpenStreetMap Blumentritt x Rizal Ave data.
  */
-import { drawCharacterSprite, drawJeepneySprite, drawTrainSprite } from './sprites.js?v=19';
+import { drawCharacterSprite, drawJeepneySprite, drawTrainSprite } from './sprites.js?v=20';
 
 const ROOF_PALETTE = ['#c26a4a', '#7c8b99', '#c7b9a5', '#527988', '#b88b68', '#8c96a3'];
 

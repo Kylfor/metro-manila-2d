@@ -40,11 +40,8 @@ export function drawCharacterSprite(ctx, x, y, opts) {
     ctx.fillRect(1, 5 - stride * 0.5, 4, 6);
   }
 
-  // Backpack (behind when facing down, on back when up/side)
-  if (facing === 'up') {
-    ctx.fillStyle = pack;
-    ctx.fillRect(-6, -4 + bob, 12, 10);
-  } else if (facing === 'left') {
+  // Side backpack (drawn before torso on left/right)
+  if (facing === 'left') {
     ctx.fillStyle = pack;
     ctx.fillRect(3, -4 + bob, 5, 9);
   } else if (facing === 'right') {
@@ -55,6 +52,14 @@ export function drawCharacterSprite(ctx, x, y, opts) {
   // Torso / Shirt
   ctx.fillStyle = shirt;
   ctx.fillRect(-6, -5 + bob, 12, 11);
+
+  // Back-facing backpack (drawn ON TOP of torso when facing up)
+  if (facing === 'up') {
+    ctx.fillStyle = pack;
+    ctx.fillRect(-5, -4 + bob, 10, 9);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(-5, -4 + bob, 10, 3);
+  }
 
   // Arms
   ctx.fillStyle = '#f3d2b3';
