@@ -304,30 +304,49 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       ctx.scale(ZOOM, ZOOM);
       ctx.translate(-cam.x, -cam.y);
 
-      // 1. Roads with curb border + asphalt + yellow center dashes
+      // 1. Roads: 3-pass rendering (curbs -> asphalt -> center dashes) for seamless continuous intersections
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+
+      // Pass 1: Outer curb casing for all roads
+      ctx.strokeStyle = '#9ca3af';
       for (const r of osm.roads) {
-        const w = roadWidth(r.kind);
-        ctx.strokeStyle = '#9ca3af';
-        ctx.lineWidth = w + 4;
+        ctx.lineWidth = roadWidth(r.kind) + 4;
         ctx.beginPath();
         r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.stroke();
-
-        ctx.strokeStyle = ['primary', 'trunk', 'secondary'].includes(r.kind) ? '#3f4652' : '#525b68';
-        ctx.lineWidth = w;
-        ctx.stroke();
-
-        if (r.kind === 'primary' || r.kind === 'trunk') {
-          ctx.save();
-          ctx.setLineDash([10, 10]);
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.restore();
-        }
       }
+
+      // Pass 2: Seamless asphalt fill for all roads (secondary first, primary on top)
+      for (const r of osm.roads) {
+        if (['primary', 'trunk', 'secondary'].includes(r.kind)) continue;
+        ctx.strokeStyle = '#525b68';
+        ctx.lineWidth = roadWidth(r.kind);
+        ctx.beginPath();
+        r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+      }
+      for (const r of osm.roads) {
+        if (!['primary', 'trunk', 'secondary'].includes(r.kind)) continue;
+        ctx.strokeStyle = '#3f4652';
+        ctx.lineWidth = roadWidth(r.kind);
+        ctx.beginPath();
+        r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+      }
+
+      // Pass 3: Yellow center dashes on primary/trunk roads
+      ctx.save();
+      ctx.setLineDash([10, 10]);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      for (const r of osm.roads) {
+        if (r.kind !== 'primary' && r.kind !== 'trunk') continue;
+        ctx.beginPath();
+        r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+      }
+      ctx.restore();
 
       // 2. Ground-Level PNR Tracks & Train
       for (const rl of osm.rails) {
