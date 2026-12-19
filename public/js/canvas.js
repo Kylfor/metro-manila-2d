@@ -85,7 +85,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     mmCtx.stroke();
   }
 
-  // Precompute clean, non-overlapping mid-block street label positions (away from intersections)
+  // Precompute clean, well-spaced mid-block street labels (multiple along long roads, never on intersections)
   const streetLabels = [];
   {
     const namedRoads = osm.roads.filter(
@@ -98,9 +98,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     }
 
     for (const [name, segGroups] of byName.entries()) {
-      let best = null;
-      let bestScore = -1;
-
+      const candidates = [];
       for (const r of segGroups) {
         for (let i = 0; i < r.pts.length - 1; i++) {
           const [x1, y1] = r.pts[i];
@@ -110,9 +108,8 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
           const mx = (x1 + x2) / 2;
           const my = (y1 + y2) / 2;
-          if (mx < 80 || mx > WORLD_W - 80 || my < 80 || my > WORLD_H - 80) continue;
+          if (mx < 60 || mx > WORLD_W - 60 || my < 60 || my > WORLD_H - 60) continue;
 
-          // Find minimum distance to any differently-named road segment
           let minOther = Infinity;
           for (const other of namedRoads) {
             if (other.name === name) continue;
@@ -122,18 +119,23 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
             }
           }
 
-          const score = Math.min(minOther, 180) + segLen * 0.15;
-          if (score > bestScore) {
+          if (minOther >= 24) {
             let angle = Math.atan2(y2 - y1, x2 - x1);
             if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
-            bestScore = score;
-            best = { name, x: mx, y: my, angle };
+            candidates.push({ name, x: mx, y: my, angle, score: Math.min(minOther, 90) + segLen * 0.1 });
           }
         }
       }
 
-      if (best && !streetLabels.some((s) => Math.hypot(s.x - best.x, s.y - best.y) < 95)) {
-        streetLabels.push(best);
+      candidates.sort((a, b) => b.score - a.score);
+      const placedForThisRoad = [];
+      for (const c of candidates) {
+        const farFromSame = placedForThisRoad.every((p) => Math.hypot(p.x - c.x, p.y - c.y) >= 210);
+        const farFromAny = streetLabels.every((p) => Math.hypot(p.x - c.x, p.y - c.y) >= 85);
+        if (farFromSame && farFromAny) {
+          placedForThisRoad.push(c);
+          streetLabels.push(c);
+        }
       }
     }
   }
