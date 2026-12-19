@@ -4,30 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Area 1: Blumentritt × Rizal Ave — Metro Manila 2D</title>
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
-  <div id="login-overlay" class="overlay">
-    <form id="login-form" class="login-card" onsubmit="return false;">
-      <h1>Blumentritt × Rizal Ave</h1>
-      <p class="subtitle">Area 1: Street-level simulation of LRT-1 Blumentritt Station, PNR Crossing, and Blumentritt Market.</p>
-      <div class="auth-tabs" role="tablist">
-        <button id="tab-login" type="button" class="auth-tab active">Log In</button>
-        <button id="tab-register" type="button" class="auth-tab">Create Account</button>
-      </div>
-      <label>
-        <span>Username (3–18 chars: letters, numbers, _)</span>
-        <input id="login-name" type="text" minlength="3" maxlength="18" autocomplete="username" placeholder="ManilaExplorer" required />
-      </label>
-      <label>
-        <span>Password (8+ chars, 1 letter &amp; 1 number)</span>
-        <input id="login-password" type="password" minlength="8" maxlength="64" autocomplete="current-password" placeholder="••••••••" required />
-      </label>
-      <div id="auth-error" class="auth-error hidden" role="alert"></div>
-      <button id="auth-submit" type="submit">Log In</button>
-    </form>
-  </div>
-
   <canvas id="game-canvas"></canvas>
 
   <div class="hud-panel player-frame">
@@ -73,6 +52,6 @@
     </form>
   </div>
 
-  <script type="module" src="./js/app.js?v=4"></script>
+  <script type="module" src="./js/app.js?v=5"></script>
 </body>
 </html>

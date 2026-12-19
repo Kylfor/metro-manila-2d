@@ -1,15 +1,6 @@
 import { AREA_INFO, SPOTS } from './manilaMap.js';
 import { createBlumentrittCanvas } from './canvas.js';
 
-const loginOverlay = document.getElementById('login-overlay');
-const loginForm = document.getElementById('login-form');
-const nameInput = document.getElementById('login-name');
-const passwordInput = document.getElementById('login-password');
-const tabLogin = document.getElementById('tab-login');
-const tabRegister = document.getElementById('tab-register');
-const authError = document.getElementById('auth-error');
-const authSubmit = document.getElementById('auth-submit');
-
 const hudName = document.getElementById('hud-name');
 const hudLevel = document.getElementById('hud-level');
 const hudDisc = document.getElementById('hud-disc');
@@ -32,41 +23,9 @@ const chatLog = document.getElementById('chat-log');
 const chatForm = document.getElementById('chat-form');
 const chatInput = document.getElementById('chat-input');
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,18}$/;
-const PASSWORD_RE = /^(?=.*[A-Za-z])(?=.*\d).{8,64}$/;
-
-const DEFAULT_WS_URL =
-  new URLSearchParams(window.location.search).get('server') ||
-  (location.hostname === 'localhost' || location.hostname === '127.0.0.1'
-    ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`
-    : 'wss://metro-manila-2d.onrender.com');
-
-let authMode = 'login';
-let currentPlayer = null;
 let transport = null;
 let areaCanvas = null;
 let toastTimer = null;
-
-function showAuthError(msg) {
-  if (!msg) {
-    authError.classList.add('hidden');
-    authError.textContent = '';
-  } else {
-    authError.textContent = msg;
-    authError.classList.remove('hidden');
-  }
-}
-
-function setAuthMode(mode) {
-  authMode = mode;
-  tabLogin.classList.toggle('active', mode === 'login');
-  tabRegister.classList.toggle('active', mode === 'register');
-  passwordInput.setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
-  authSubmit.textContent = mode === 'login' ? 'Log In' : 'Create Account';
-  showAuthError('');
-}
-tabLogin.addEventListener('click', () => setAuthMode('login'));
-tabRegister.addEventListener('click', () => setAuthMode('register'));
 
 function addLog(text, isChat = false) {
   const div = document.createElement('div');
@@ -88,7 +47,6 @@ function showDiscoveryToast(name, category, fact) {
 
 function renderHud(player) {
   if (!player) return;
-  currentPlayer = player;
   hudName.textContent = player.name;
   hudLevel.textContent = `Lv.${player.level}`;
   hudDisc.textContent = `${player.discovered.length}/${SPOTS.length} Spots`;
@@ -106,14 +64,13 @@ function renderPassport(player) {
   }).join('');
 }
 
-function startLocalFallback(name) {
+function startLocalExplorer() {
   connModeEl.textContent = 'Local Area';
-  loginOverlay.classList.add('hidden');
-  const key = `blumentritt_local_${name.toLowerCase()}`;
+  const key = 'blumentritt_local_explorer';
   const saved = JSON.parse(localStorage.getItem(key) || 'null');
   const player = saved || {
-    id: name.toLowerCase(),
-    name,
+    id: 'explorer',
+    name: 'Explorer',
     x: AREA_INFO.spawn.x,
     y: AREA_INFO.spawn.y,
     facing: 'down',
@@ -145,80 +102,7 @@ function startLocalFallback(name) {
 
   renderHud(player);
   areaCanvas.syncPlayer(player);
-  addLog('Exploring Area 1: Blumentritt Rd × Rizal Ave. Walk with WASD/Click, press E near NPCs!');
-}
-
-function connect(username, password, mode, wsUrl) {
-  connModeEl.textContent = 'Connecting…';
-  authSubmit.disabled = true;
-  authSubmit.textContent = 'Connecting…';
-  let settled = false;
-  let ws;
-  try { ws = new WebSocket(wsUrl); } catch { return startLocalFallback(username); }
-
-  const fallbackNow = () => {
-    if (!settled) {
-      settled = true;
-      clearTimeout(timer);
-      try { ws.close(); } catch {}
-      authSubmit.disabled = false;
-      authSubmit.textContent = mode === 'login' ? 'Log In' : 'Create Account';
-      addLog('Multiplayer server offline—running in Local Area Mode.');
-      startLocalFallback(username);
-    }
-  };
-
-  const timer = setTimeout(fallbackNow, 2500);
-  ws.addEventListener('error', fallbackNow);
-  ws.addEventListener('close', fallbackNow);
-
-  ws.addEventListener('open', () => {
-    settled = true;
-    clearTimeout(timer);
-    connModeEl.textContent = 'Live Server';
-    ws.send(JSON.stringify({ type: mode, username, password }));
-    transport = {
-      movePos: (x, y, facing) => ws.send(JSON.stringify({ type: 'move_pos', x, y, facing })),
-      chat: (text) => ws.send(JSON.stringify({ type: 'chat', text }))
-    };
-  });
-
-  ws.addEventListener('message', (ev) => {
-    let msg;
-    try { msg = JSON.parse(ev.data); } catch { return; }
-    if (msg.type === 'welcome') {
-      authSubmit.disabled = false;
-      loginOverlay.classList.add('hidden');
-      renderHud(msg.player);
-      areaCanvas.syncPlayer(msg.player);
-      areaCanvas.syncPlayers(msg.playersHere);
-      addLog('Arrived at Blumentritt × Rizal Ave. Press E near NPCs to talk!');
-    } else if (msg.type === 'auth_error') {
-      authSubmit.disabled = false;
-      authSubmit.textContent = authMode === 'login' ? 'Log In' : 'Create Account';
-      showAuthError(msg.error);
-    } else if (msg.type === 'sync') {
-      renderHud(msg.player);
-      areaCanvas.syncPlayer(msg.player);
-    } else if (msg.type === 'players_update') {
-      areaCanvas.syncPlayers(msg.playersHere);
-    } else if (msg.type === 'player_pos') {
-      areaCanvas.updateRemotePos(msg);
-    } else if (msg.type === 'discovery') {
-      if (currentPlayer) {
-        currentPlayer.discovered.push(msg.id);
-        currentPlayer.xp = msg.xp;
-        currentPlayer.level = msg.level;
-        renderHud(currentPlayer);
-      }
-      showDiscoveryToast(msg.name, msg.category, msg.fact);
-      addLog(`Discovered ${msg.name} (+20 XP)!`);
-    } else if (msg.type === 'log') {
-      addLog(msg.text);
-    } else if (msg.type === 'chat') {
-      addLog(`${msg.sender}: ${msg.text}`, true);
-    }
-  });
+  addLog('Area 1: Blumentritt Rd × Rizal Ave. Walk with WASD/Click, press E near NPCs, P for Area Log!');
 }
 
 areaCanvas = createBlumentrittCanvas(
@@ -247,12 +131,4 @@ chatForm.addEventListener('submit', (e) => {
   chatInput.value = '';
 });
 
-loginForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const username = nameInput.value.trim();
-  const password = passwordInput.value;
-  if (!USERNAME_RE.test(username)) return showAuthError('Username must be 3–18 characters (letters, numbers, underscores).');
-  if (!PASSWORD_RE.test(password)) return showAuthError('Password must be 8–64 chars with at least 1 letter and 1 number.');
-  showAuthError('');
-  connect(username, password, authMode, DEFAULT_WS_URL);
-});
+startLocalExplorer();
