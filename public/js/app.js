@@ -1,6 +1,6 @@
-import { SPOTS, NPCS } from './manilaMap.js?v=25';
-import { createOsmCanvas } from './canvas.js?v=25';
-import { ICONS } from './icons.js?v=25';
+import { SPOTS, NPCS } from './manilaMap.js?v=26';
+import { createOsmCanvas } from './canvas.js?v=26';
+import { ICONS } from './icons.js?v=26';
 
 const hudName = document.getElementById('hud-name');
 const hudLevel = document.getElementById('hud-level');
@@ -96,7 +96,7 @@ function renderPassport(player) {
 
 async function init() {
   try {
-    const res = await fetch('./data/blumentritt-osm.json?v=25');
+    const res = await fetch('./data/blumentritt-osm.json?v=26');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const osm = await res.json();
 
