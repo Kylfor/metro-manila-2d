@@ -1,6 +1,8 @@
 /**
- * Clean vector-canvas renderer for real OpenStreetMap Blumentritt x Rizal Ave data.
+ * Clean, lively daylight vector-canvas renderer for real OpenStreetMap Blumentritt x Rizal Ave data.
  */
+
+const ROOF_PALETTE = ['#c26a4a', '#7c8b99', '#c7b9a5', '#527988', '#b88b68', '#8c96a3'];
 
 function pointInPoly(px, py, pts) {
   let inside = false;
@@ -13,35 +15,70 @@ function pointInPoly(px, py, pts) {
   return inside;
 }
 
+function pointOnPath(pts, tNorm) {
+  if (!pts.length) return { x: 0, y: 0, angle: 0 };
+  if (pts.length === 1) return { x: pts[0][0], y: pts[0][1], angle: 0 };
+  let total = 0;
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segs.push(len);
+    total += len;
+  }
+  let target = (tNorm % 1) * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (target <= segs[i] || i === segs.length - 1) {
+      const f = segs[i] ? target / segs[i] : 0;
+      const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
+      const y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+      const angle = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+      return { x, y, angle };
+    }
+    target -= segs[i];
+  }
+  return { x: pts[0][0], y: pts[0][1], angle: 0 };
+}
+
 export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
   const ctx = canvas.getContext('2d');
   const mctx = minimap.getContext('2d');
   const { width: WORLD_W, height: WORLD_H } = osm.world;
 
-  // Pre-render static minimap once
+  // Build smooth transit/jeepney paths from real OSM data
+  const lrtPath = osm.rails.find((r) => r.kind === 'light_rail')?.pts || [];
+  const pnrPath = osm.rails.find((r) => r.kind !== 'light_rail')?.pts || [];
+  const primaryRoads = osm.roads.filter((r) => r.kind === 'primary' && r.pts.length >= 2);
+  const jeepneys = primaryRoads.slice(0, 8).map((r, idx) => ({
+    pts: r.pts,
+    offset: (idx * 0.17) % 1,
+    speed: 0.045 + (idx % 3) * 0.012,
+    color: ['#eab308', '#ef4444', '#3b82f6', '#22c55e', '#f97316'][idx % 5]
+  }));
+
+  // Pre-render daylight minimap once
   const mmCache = document.createElement('canvas');
   mmCache.width = minimap.width;
   mmCache.height = minimap.height;
   const mmCtx = mmCache.getContext('2d');
-  mmCtx.fillStyle = '#0f172a';
+  mmCtx.fillStyle = '#cbd5e1';
   mmCtx.fillRect(0, 0, mmCache.width, mmCache.height);
   const sx = mmCache.width / WORLD_W;
   const sy = mmCache.height / WORLD_H;
 
-  mmCtx.fillStyle = '#1e293b';
+  mmCtx.fillStyle = '#94a3b8';
   for (const b of osm.buildings) {
     const [x0, y0, x1, y1] = b.bbox;
     mmCtx.fillRect(x0 * sx, y0 * sy, Math.max(1, (x1 - x0) * sx), Math.max(1, (y1 - y0) * sy));
   }
   for (const r of osm.roads) {
-    mmCtx.strokeStyle = ['primary', 'trunk', 'secondary'].includes(r.kind) ? '#64748b' : '#334155';
+    mmCtx.strokeStyle = ['primary', 'trunk', 'secondary'].includes(r.kind) ? '#334155' : '#64748b';
     mmCtx.lineWidth = ['primary', 'trunk'].includes(r.kind) ? 2 : 1;
     mmCtx.beginPath();
     r.pts.forEach(([x, y], i) => (i === 0 ? mmCtx.moveTo(x * sx, y * sy) : mmCtx.lineTo(x * sx, y * sy)));
     mmCtx.stroke();
   }
   for (const rl of osm.rails) {
-    mmCtx.strokeStyle = rl.kind === 'light_rail' ? '#22c55e' : '#f59e0b';
+    mmCtx.strokeStyle = rl.kind === 'light_rail' ? '#16a34a' : '#d97706';
     mmCtx.lineWidth = 1.5;
     mmCtx.beginPath();
     rl.pts.forEach(([x, y], i) => (i === 0 ? mmCtx.moveTo(x * sx, y * sy) : mmCtx.lineTo(x * sx, y * sy)));
@@ -169,7 +206,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
   function drawCharacter(x, y, name, color, moving) {
     const bob = moving ? Math.sin(time * 14) * 2 : 0;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(x - 8, y + 9, 16, 5);
     ctx.fillStyle = color;
     ctx.fillRect(x - 7, y - 5 + bob, 14, 15);
@@ -180,19 +217,32 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(10, 13, 18, 0.8)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     const w = ctx.measureText(name).width + 8;
     ctx.fillRect(x - w / 2, y - 30 + bob, w, 13);
-    ctx.fillStyle = '#f9fafb';
+    ctx.fillStyle = '#ffffff';
     ctx.fillText(name, x, y - 20 + bob);
   }
 
+  function drawVehicle(x, y, angle, length, width, color, roofColor = '#f8fafc') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(-length / 2 + 2, -width / 2 + 2, length, width);
+    ctx.fillStyle = color;
+    ctx.fillRect(-length / 2, -width / 2, length, width);
+    ctx.fillStyle = roofColor;
+    ctx.fillRect(-length / 2 + 3, -width / 2 + 2, length - 8, width - 4);
+    ctx.restore();
+  }
+
   function roadWidth(kind) {
-    if (kind === 'primary' || kind === 'trunk') return 36;
-    if (kind === 'secondary' || kind === 'tertiary') return 26;
-    if (kind === 'residential' || kind === 'unclassified') return 18;
-    if (kind === 'service') return 12;
-    return 7;
+    if (kind === 'primary' || kind === 'trunk') return 38;
+    if (kind === 'secondary' || kind === 'tertiary') return 28;
+    if (kind === 'residential' || kind === 'unclassified') return 20;
+    if (kind === 'service') return 13;
+    return 8;
   }
 
   let last = performance.now();
@@ -209,7 +259,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       if (keys.has('d') || keys.has('arrowright')) dx += 1;
 
       let moving = false;
-      const speed = 165; // px per second (~45 m/s game-scale)
+      const speed = 165;
 
       if (dx !== 0 || dy !== 0) {
         const l = Math.hypot(dx, dy);
@@ -235,79 +285,106 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       const vx0 = cam.x - 40, vy0 = cam.y - 40;
       const vx1 = cam.x + canvas.width + 40, vy1 = cam.y + canvas.height + 40;
 
-      ctx.fillStyle = '#141923';
+      // Warm daylight concrete ground
+      ctx.fillStyle = '#d6d3cd';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       ctx.save();
       ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-      // 1. Draw Roads (clean rounded caps/joins)
+      // 1. Roads with curb border + asphalt + yellow center dashes
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (const r of osm.roads) {
-        const isMain = ['primary', 'trunk', 'secondary'].includes(r.kind);
-        ctx.strokeStyle = isMain ? '#334155' : '#263144';
-        ctx.lineWidth = roadWidth(r.kind);
+        const w = roadWidth(r.kind);
+        ctx.strokeStyle = '#9ca3af';
+        ctx.lineWidth = w + 4;
         ctx.beginPath();
         r.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+
+        ctx.strokeStyle = ['primary', 'trunk', 'secondary'].includes(r.kind) ? '#3f4652' : '#525b68';
+        ctx.lineWidth = w;
         ctx.stroke();
 
         if (r.kind === 'primary' || r.kind === 'trunk') {
           ctx.save();
           ctx.setLineDash([10, 10]);
-          ctx.strokeStyle = 'rgba(234, 179, 8, 0.45)';
+          ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 2;
           ctx.stroke();
           ctx.restore();
         }
       }
 
-      // 2. Draw Ground-Level PNR Tracks
+      // 2. Ground-Level PNR Tracks & Train
       for (const rl of osm.rails) {
         if (rl.kind === 'light_rail') continue;
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#78716c';
+        ctx.lineWidth = 11;
         ctx.beginPath();
         rl.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.stroke();
 
         ctx.save();
         ctx.setLineDash([4, 6]);
-        ctx.strokeStyle = '#d6d3d1';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#44403c';
+        ctx.lineWidth = 5;
         ctx.stroke();
         ctx.restore();
       }
+      if (pnrPath.length >= 2) {
+        const pnrPos = pointOnPath(pnrPath, time * 0.03);
+        drawVehicle(pnrPos.x, pnrPos.y, pnrPos.angle, 48, 13, '#ea580c', '#fed7aa');
+      }
 
-      // 3. Draw Viewport-Culled Buildings
+      // 3. Animated Jeepneys cruising primary roads
+      for (const j of jeepneys) {
+        const jp = pointOnPath(j.pts, j.offset + time * j.speed);
+        drawVehicle(jp.x, jp.y, jp.angle, 22, 10, j.color, '#ffffff');
+      }
+
+      // 4. 2.5D Daylight Buildings (varied roofs + subtle shadow)
       ctx.lineWidth = 1;
-      for (const b of osm.buildings) {
+      for (let i = 0; i < osm.buildings.length; i++) {
+        const b = osm.buildings[i];
         const [x0, y0, x1, y1] = b.bbox;
         if (x1 < vx0 || x0 > vx1 || y1 < vy0 || y0 > vy1) continue;
-        ctx.fillStyle = b.name ? '#273347' : '#1d2534';
-        ctx.strokeStyle = b.name ? '#475569' : '#2b3648';
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
         ctx.beginPath();
-        b.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 3, y + 4) : ctx.lineTo(x + 3, y + 4)));
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = b.name ? '#d97706' : ROOF_PALETTE[i % ROOF_PALETTE.length];
+        ctx.strokeStyle = '#475569';
+        ctx.beginPath();
+        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
 
-      // 4. Draw Elevated LRT-1 Viaduct
+      // 5. Elevated LRT-1 Viaduct & Gliding Train
       for (const rl of osm.rails) {
         if (rl.kind !== 'light_rail') continue;
-        ctx.strokeStyle = 'rgba(34, 197, 94, 0.22)';
-        ctx.lineWidth = 24;
+        ctx.strokeStyle = 'rgba(22, 163, 74, 0.28)';
+        ctx.lineWidth = 22;
         ctx.beginPath();
         rl.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(34, 197, 94, 0.7)';
+        ctx.strokeStyle = '#16a34a';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+      if (lrtPath.length >= 2) {
+        const lrtPos = pointOnPath(lrtPath, time * 0.055);
+        drawVehicle(lrtPos.x, lrtPos.y, lrtPos.angle, 54, 14, '#22c55e', '#dcfce7');
+      }
 
-      // 5. Clean Road Name Labels (deduplicated per road name)
+      // 6. Clean Street Name Labels
       const labeled = new Set();
       ctx.font = '600 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -317,28 +394,32 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         if (mid[0] < vx0 || mid[0] > vx1 || mid[1] < vy0 || mid[1] > vy1) continue;
         labeled.add(r.name);
         const w = ctx.measureText(r.name).width + 10;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
         ctx.fillRect(mid[0] - w / 2, mid[1] - 8, w, 15);
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = '#f8fafc';
         ctx.fillText(r.name, mid[0], mid[1] + 3);
       }
 
-      // 6. Major Station / Spot Pins
+      // 7. Station & Landmark Pins
       for (const sp of spots) {
         if (sp.x < vx0 || sp.x > vx1 || sp.y < vy0 || sp.y > vy1) continue;
-        ctx.fillStyle = sp.id.includes('lrt') ? '#22c55e' : sp.id.includes('pnr') ? '#f59e0b' : '#facc15';
-        ctx.beginPath(); ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = sp.id.includes('lrt') ? '#16a34a' : sp.id.includes('pnr') ? '#ea580c' : '#eab308';
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+
+        const w = ctx.measureText(sp.name).width + 10;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(sp.x - w / 2, sp.y - 25, w, 15);
         ctx.font = '700 10px system-ui, sans-serif';
-        ctx.fillStyle = '#fef08a';
-        ctx.fillText(sp.name, sp.x, sp.y - 10);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(sp.name, sp.x, sp.y - 14);
       }
 
-      // 7. NPCs & Player
+      // 8. NPCs & Player
       for (const npc of npcs) {
         drawCharacter(npc.x, npc.y, npc.name, '#eab308', false);
       }
-      drawCharacter(player.x, player.y, player.name, '#60a5fa', moving);
+      drawCharacter(player.x, player.y, player.name, '#2563eb', moving);
 
       const nearNpc = getNearestNpc();
       if (nearNpc) {
@@ -353,8 +434,8 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
       // Minimap
       mctx.drawImage(mmCache, 0, 0);
-      mctx.fillStyle = '#facc15';
-      mctx.fillRect(player.x * sx - 2.5, player.y * sy - 2.5, 5, 5);
+      mctx.fillStyle = '#ef4444';
+      mctx.fillRect(player.x * sx - 3, player.y * sy - 3, 6, 6);
     }
 
     requestAnimationFrame(loop);

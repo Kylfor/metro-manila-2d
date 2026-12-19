@@ -1,5 +1,5 @@
-import { SPOTS, NPCS } from './manilaMap.js?v=7';
-import { createOsmCanvas } from './canvas.js?v=7';
+import { SPOTS, NPCS } from './manilaMap.js?v=8';
+import { createOsmCanvas } from './canvas.js?v=8';
 
 const hudName = document.getElementById('hud-name');
 const hudLevel = document.getElementById('hud-level');
