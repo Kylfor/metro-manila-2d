@@ -156,16 +156,21 @@ function connect(username, password, mode, wsUrl) {
   let ws;
   try { ws = new WebSocket(wsUrl); } catch { return startLocalFallback(username); }
 
-  const timer = setTimeout(() => {
+  const fallbackNow = () => {
     if (!settled) {
       settled = true;
+      clearTimeout(timer);
       try { ws.close(); } catch {}
       authSubmit.disabled = false;
       authSubmit.textContent = mode === 'login' ? 'Log In' : 'Create Account';
-      addLog('Multiplayer server unreachable—switched to Local Area Mode.');
+      addLog('Multiplayer server offline—running in Local Area Mode.');
       startLocalFallback(username);
     }
-  }, 5000);
+  };
+
+  const timer = setTimeout(fallbackNow, 2500);
+  ws.addEventListener('error', fallbackNow);
+  ws.addEventListener('close', fallbackNow);
 
   ws.addEventListener('open', () => {
     settled = true;
