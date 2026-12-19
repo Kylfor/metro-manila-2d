@@ -4,6 +4,7 @@
 import { drawCharacterSprite, drawJeepneySprite, drawTrainSprite } from './sprites.js?v=20';
 
 const ROOF_PALETTE = ['#c26a4a', '#7c8b99', '#c7b9a5', '#527988', '#b88b68', '#8c96a3'];
+const WALL_PALETTE = ['#8c462e', '#525f6b', '#948775', '#36525e', '#826045', '#616b78'];
 
 function pointInPoly(px, py, pts) {
   let inside = false;
@@ -451,26 +452,56 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         drawJeepneySprite(ctx, jp.x, jp.y, jp.angle, j.color, CHAR_SCALE);
       }
 
-      // 4. 2.5D Daylight Buildings (varied roofs + subtle shadow)
+      // 4. 2.5D Extruded Buildings (ground shadow + front wall facade + raised roof + rooftop detail)
+      const WALL_H = 10;
       ctx.lineWidth = 1;
       for (let i = 0; i < osm.buildings.length; i++) {
         const b = osm.buildings[i];
         const [x0, y0, x1, y1] = b.bbox;
-        if (x1 < vx0 || x0 > vx1 || y1 < vy0 || y0 > vy1) continue;
+        if (x1 < vx0 || x0 > vx1 || y1 + WALL_H < vy0 || y0 > vy1) continue;
 
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+        const wallColor = b.name ? '#92400e' : WALL_PALETTE[i % WALL_PALETTE.length];
+        const roofColor = b.name ? '#d97706' : ROOF_PALETTE[i % ROOF_PALETTE.length];
+
+        // Ground shadow below base
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
         ctx.beginPath();
-        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 3, y + 4) : ctx.lineTo(x + 3, y + 4)));
+        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 3, y + WALL_H + 3) : ctx.lineTo(x + 3, y + WALL_H + 3)));
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = b.name ? '#d97706' : ROOF_PALETTE[i % ROOF_PALETTE.length];
-        ctx.strokeStyle = '#475569';
+        // Extruded front/side wall quads connecting roof (y) to ground base (y + WALL_H)
+        ctx.fillStyle = wallColor;
+        ctx.strokeStyle = '#334155';
+        for (let k = 0; k < b.pts.length - 1; k++) {
+          const [ax, ay] = b.pts[k];
+          const [bx, by] = b.pts[k + 1];
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.lineTo(bx, by + WALL_H);
+          ctx.lineTo(ax, ay + WALL_H);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Raised Roof polygon
+        ctx.fillStyle = roofColor;
+        ctx.strokeStyle = '#334155';
         ctx.beginPath();
         b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Subtle rooftop detail (AC unit / skylight) on larger buildings
+        if (x1 - x0 > 32 && y1 - y0 > 28) {
+          const cx = (x0 + x1) / 2;
+          const cy = (y0 + y1) / 2;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+          ctx.fillRect(cx - 4, cy - 3, 8, 6);
+        }
       }
 
       // 5. Elevated LRT-1 Viaduct & Gliding Train (clean slim corridor)
