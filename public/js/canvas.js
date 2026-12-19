@@ -1,6 +1,7 @@
 /**
  * Clean, lively daylight vector-canvas renderer for real OpenStreetMap Blumentritt x Rizal Ave data.
  */
+import { drawCharacterSprite, drawJeepneySprite, drawTrainSprite } from './sprites.js?v=19';
 
 const ROOF_PALETTE = ['#c26a4a', '#7c8b99', '#c7b9a5', '#527988', '#b88b68', '#8c96a3'];
 
@@ -339,6 +340,9 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       }
 
       if (moving) {
+        if (Math.abs(dx) > Math.abs(dy)) player.facing = dx > 0 ? 'right' : 'left';
+        else player.facing = dy > 0 ? 'down' : 'up';
+
         const nx = Math.max(20, Math.min(WORLD_W - 20, player.x + dx * speed * dt));
         const ny = Math.max(20, Math.min(WORLD_H - 20, player.y + dy * speed * dt));
         if (!isBlocked(nx, player.y)) player.x = nx;
@@ -438,13 +442,13 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       }
       if (pnrPath.length >= 2) {
         const pnrPos = pointOnPath(pnrPath, time * 0.03);
-        drawVehicle(pnrPos.x, pnrPos.y, pnrPos.angle, 48, 13, '#ea580c', '#fed7aa');
+        drawTrainSprite(ctx, pnrPos.x, pnrPos.y, pnrPos.angle, '#ea580c', '#fef08a', CHAR_SCALE);
       }
 
       // 3. Animated Jeepneys cruising primary roads
       for (const j of jeepneys) {
         const jp = pointOnPath(j.pts, j.offset + time * j.speed);
-        drawVehicle(jp.x, jp.y, jp.angle, 22, 10, j.color, '#ffffff');
+        drawJeepneySprite(ctx, jp.x, jp.y, jp.angle, j.color, CHAR_SCALE);
       }
 
       // 4. 2.5D Daylight Buildings (varied roofs + subtle shadow)
@@ -484,7 +488,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       }
       if (lrtPath.length >= 2) {
         const lrtPos = pointOnPath(lrtPath, time * 0.055);
-        drawVehicle(lrtPos.x, lrtPos.y, lrtPos.angle, 54, 14, '#22c55e', '#dcfce7');
+        drawTrainSprite(ctx, lrtPos.x, lrtPos.y, lrtPos.angle, '#16a34a', '#fef08a', CHAR_SCALE);
       }
 
       // 6. Street Names painted cleanly on mid-block asphalt (away from intersections)
@@ -530,9 +534,31 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       // 8. NPCs (names only when very close) & Player
       for (const npc of npcs) {
         const veryClose = Math.hypot(npc.x - player.x, npc.y - player.y) <= 55;
-        drawCharacter(npc.x, npc.y, npc.name, '#eab308', false, veryClose);
+        const npcStyle =
+          npc.id === 'taho_vendor'
+            ? { shirt: '#f8fafc', hat: '#d97706', prop: 'taho' }
+            : npc.id === 'pnr_flagman'
+              ? { shirt: '#f97316', hat: '#1e293b', prop: 'flag' }
+              : { shirt: '#0d9488', hair: '#451a03' };
+        drawCharacterSprite(ctx, npc.x, npc.y, {
+          name: npc.name,
+          facing: 'down',
+          moving: false,
+          time,
+          scale: CHAR_SCALE,
+          showName: veryClose,
+          ...npcStyle
+        });
       }
-      drawCharacter(player.x, player.y, player.name, '#2563eb', moving, true);
+      drawCharacterSprite(ctx, player.x, player.y, {
+        name: player.name,
+        facing: player.facing || 'down',
+        moving,
+        time,
+        scale: CHAR_SCALE,
+        shirt: '#2563eb',
+        showName: true
+      });
 
       const nearNpc = getNearestNpc();
       if (nearNpc) {
