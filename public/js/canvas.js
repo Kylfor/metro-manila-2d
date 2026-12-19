@@ -86,7 +86,8 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
   }
 
   let player = null;
-  const ZOOM = 1.75;
+  const ZOOM = 2.8;
+  const CHAR_SCALE = 0.55;
   const keys = new Set();
   let clickTarget = null;
   let time = 0;
@@ -142,8 +143,8 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     const wx = (e.clientX - rect.left) / ZOOM + cam.x;
     const wy = (e.clientY - rect.top) / ZOOM + cam.y;
 
-    const npc = npcs.find((n) => Math.hypot(n.x - wx, n.y - wy) < 28);
-    if (npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 75) {
+    const npc = npcs.find((n) => Math.hypot(n.x - wx, n.y - wy) < 20);
+    if (npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 45) {
       callbacks.onNpcDialogue(npc);
       return;
     }
@@ -166,7 +167,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
   function getNearestNpc() {
     if (!player) return null;
-    return npcs.find((n) => Math.hypot(n.x - player.x, n.y - player.y) <= 70) || null;
+    return npcs.find((n) => Math.hypot(n.x - player.x, n.y - player.y) <= 42) || null;
   }
 
   function distToSegment(px, py, x1, y1, x2, y2) {
@@ -209,28 +210,33 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
 
   function drawCharacter(x, y, name, color, moving) {
     const bob = moving ? Math.sin(time * 14) * 2 : 0;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(CHAR_SCALE, CHAR_SCALE);
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(x - 8, y + 9, 16, 5);
+    ctx.fillRect(-8, 9, 16, 5);
     ctx.fillStyle = color;
-    ctx.fillRect(x - 7, y - 5 + bob, 14, 15);
+    ctx.fillRect(-7, -5 + bob, 14, 15);
     ctx.fillStyle = '#f3d2b3';
-    ctx.fillRect(x - 5, y - 13 + bob, 10, 8);
+    ctx.fillRect(-5, -13 + bob, 10, 8);
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(x - 6, y - 16 + bob, 12, 4);
+    ctx.fillRect(-6, -16 + bob, 12, 4);
 
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     const w = ctx.measureText(name).width + 8;
-    ctx.fillRect(x - w / 2, y - 30 + bob, w, 13);
+    ctx.fillRect(-w / 2, -30 + bob, w, 13);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(name, x, y - 20 + bob);
+    ctx.fillText(name, 0, -20 + bob);
+    ctx.restore();
   }
 
   function drawVehicle(x, y, angle, length, width, color, roofColor = '#f8fafc') {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
+    ctx.scale(CHAR_SCALE, CHAR_SCALE);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(-length / 2 + 2, -width / 2 + 2, length, width);
     ctx.fillStyle = color;
@@ -262,7 +268,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
       if (keys.has('d') || keys.has('arrowright')) dx += 1;
 
       let moving = false;
-      const speed = 165;
+      const speed = 19; // ~2 seconds to cross a 38-unit primary street
 
       if (dx !== 0 || dy !== 0) {
         const l = Math.hypot(dx, dy);
