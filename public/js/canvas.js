@@ -57,6 +57,40 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     color: ['#eab308', '#ef4444', '#3b82f6', '#22c55e', '#f97316'][idx % 5]
   }));
 
+  // Clean & Y-sort buildings once at startup (remove overlapping duplicates, inset slightly for crisp gaps, sort North->South)
+  const cleanBuildings = [];
+  {
+    const sorted = [...osm.buildings]
+      .filter((b) => b.bbox[2] - b.bbox[0] >= 10 && b.bbox[3] - b.bbox[1] >= 10)
+      .sort((a, b) => a.bbox[3] - b.bbox[3]);
+
+    for (const b of sorted) {
+      const [x0, y0, x1, y1] = b.bbox;
+      const areaA = (x1 - x0) * (y1 - y0);
+      // Skip if heavily overlapping an already-accepted building
+      const overlaps = cleanBuildings.some((other) => {
+        const [ox0, oy0, ox1, oy1] = other.bbox;
+        const ix = Math.max(0, Math.min(x1, ox1) - Math.max(x0, ox0));
+        const iy = Math.max(0, Math.min(y1, oy1) - Math.max(y0, oy0));
+        const inter = ix * iy;
+        return inter > 0.45 * Math.min(areaA, (ox1 - ox0) * (oy1 - oy0));
+      });
+      if (overlaps) continue;
+
+      // Inset polygon 1.5px toward centroid so adjacent row houses have clean separation
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      const pts = b.pts.map(([px, py]) => {
+        const dx = px - cx, dy = py - cy;
+        const len = Math.hypot(dx, dy) || 1;
+        const pull = Math.min(1.6, len * 0.15);
+        return [px - (dx / len) * pull, py - (dy / len) * pull];
+      });
+      cleanBuildings.push({ ...b, pts });
+    }
+    cleanBuildings.sort((a, b) => a.bbox[3] - b.bbox[3]);
+  }
+
   // Pre-render daylight minimap once
   const mmCache = document.createElement('canvas');
   mmCache.width = minimap.width;
@@ -213,7 +247,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
   });
 
   function isBlocked(x, y) {
-    for (const b of osm.buildings) {
+    for (const b of cleanBuildings) {
       const [x0, y0, x1, y1] = b.bbox;
       if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
         if (pointInPoly(x, y, b.pts)) return true;
@@ -452,11 +486,11 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         drawJeepneySprite(ctx, jp.x, jp.y, jp.angle, j.color, CHAR_SCALE);
       }
 
-      // 4. 2.5D Extruded Buildings (ground shadow + front wall facade + raised roof + rooftop detail)
-      const WALL_H = 10;
+      // 4. 2.5D Extruded Buildings (Y-sorted North->South, clean inset gaps, WALL_H = 6)
+      const WALL_H = 6;
       ctx.lineWidth = 1;
-      for (let i = 0; i < osm.buildings.length; i++) {
-        const b = osm.buildings[i];
+      for (let i = 0; i < cleanBuildings.length; i++) {
+        const b = cleanBuildings[i];
         const [x0, y0, x1, y1] = b.bbox;
         if (x1 < vx0 || x0 > vx1 || y1 + WALL_H < vy0 || y0 > vy1) continue;
 
@@ -464,9 +498,9 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         const roofColor = b.name ? '#d97706' : ROOF_PALETTE[i % ROOF_PALETTE.length];
 
         // Ground shadow below base
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
         ctx.beginPath();
-        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 3, y + WALL_H + 3) : ctx.lineTo(x + 3, y + WALL_H + 3)));
+        b.pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x + 2, y + WALL_H + 2) : ctx.lineTo(x + 2, y + WALL_H + 2)));
         ctx.closePath();
         ctx.fill();
 
