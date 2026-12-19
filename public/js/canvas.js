@@ -208,7 +208,7 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     updateLocationReadout();
   }
 
-  function drawCharacter(x, y, name, color, moving) {
+  function drawCharacter(x, y, name, color, moving, showName = true) {
     const bob = moving ? Math.sin(time * 14) * 2 : 0;
     ctx.save();
     ctx.translate(x, y);
@@ -222,13 +222,15 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
     ctx.fillStyle = '#1f2937';
     ctx.fillRect(-6, -16 + bob, 12, 4);
 
-    ctx.font = '600 10px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    const w = ctx.measureText(name).width + 8;
-    ctx.fillRect(-w / 2, -30 + bob, w, 13);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(name, 0, -20 + bob);
+    if (showName) {
+      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      const w = ctx.measureText(name).width + 8;
+      ctx.fillRect(-w / 2, -30 + bob, w, 13);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(name, 0, -20 + bob);
+    }
     ctx.restore();
   }
 
@@ -412,29 +414,36 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         drawVehicle(lrtPos.x, lrtPos.y, lrtPos.angle, 54, 14, '#22c55e', '#dcfce7');
       }
 
-      // 6. Clean Street Name Labels (scaled to match character size, ~13px on screen)
+      // 6. Street Names painted directly on the asphalt (rotated along road, no billboard box)
       const labeled = new Set();
-      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.font = '700 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       for (const r of osm.roads) {
         if (!r.name || labeled.has(r.name) || !['primary', 'secondary', 'tertiary', 'residential'].includes(r.kind)) continue;
-        const mid = r.pts[Math.floor(r.pts.length / 2)];
-        if (mid[0] < vx0 || mid[0] > vx1 || mid[1] < vy0 || mid[1] > vy1) continue;
+        const i = Math.floor(r.pts.length / 2);
+        const p1 = r.pts[Math.max(0, i - 1)];
+        const p2 = r.pts[Math.min(r.pts.length - 1, i)];
+        const mx = (p1[0] + p2[0]) / 2;
+        const my = (p1[1] + p2[1]) / 2;
+        if (mx < vx0 || mx > vx1 || my < vy0 || my > vy1) continue;
         labeled.add(r.name);
+        let angle = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+        if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
         ctx.save();
-        ctx.translate(mid[0], mid[1]);
+        ctx.translate(mx, my);
+        ctx.rotate(angle);
         ctx.scale(CHAR_SCALE, CHAR_SCALE);
-        const w = ctx.measureText(r.name).width + 10;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-        ctx.fillRect(-w / 2, -8, w, 15);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText(r.name, 0, 3);
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.62)';
+        ctx.fillText(r.name.toUpperCase(), 0, 0);
         ctx.restore();
       }
+      ctx.textBaseline = 'alphabetic';
 
-      // 7. Station & Landmark Pins (scaled cleanly)
+      // 7. Station & Landmark Pins (text label shown only within proximity)
       for (const sp of spots) {
         if (sp.x < vx0 || sp.x > vx1 || sp.y < vy0 || sp.y > vy1) continue;
+        const nearSpot = Math.hypot(sp.x - player.x, sp.y - player.y) <= 125;
         ctx.save();
         ctx.translate(sp.x, sp.y);
         ctx.scale(CHAR_SCALE, CHAR_SCALE);
@@ -442,21 +451,24 @@ export function createOsmCanvas(canvas, minimap, osm, spots, npcs, callbacks) {
         ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
 
-        ctx.font = '700 10px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        const w = ctx.measureText(sp.name).width + 10;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-        ctx.fillRect(-w / 2, -25, w, 15);
-        ctx.fillStyle = '#fde047';
-        ctx.fillText(sp.name, 0, -14);
+        if (nearSpot) {
+          ctx.font = '700 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          const w = ctx.measureText(sp.name).width + 10;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+          ctx.fillRect(-w / 2, -25, w, 15);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(sp.name, 0, -14);
+        }
         ctx.restore();
       }
 
-      // 8. NPCs & Player
+      // 8. NPCs (names only when very close) & Player
       for (const npc of npcs) {
-        drawCharacter(npc.x, npc.y, npc.name, '#eab308', false);
+        const veryClose = Math.hypot(npc.x - player.x, npc.y - player.y) <= 55;
+        drawCharacter(npc.x, npc.y, npc.name, '#eab308', false, veryClose);
       }
-      drawCharacter(player.x, player.y, player.name, '#2563eb', moving);
+      drawCharacter(player.x, player.y, player.name, '#2563eb', moving, true);
 
       const nearNpc = getNearestNpc();
       if (nearNpc) {
