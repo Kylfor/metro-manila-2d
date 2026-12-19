@@ -12,6 +12,8 @@ html, body {
 
 #game-canvas {
   display: block;
+  position: relative;
+  z-index: 1;
   width: 100vw;
   height: 100vh;
   image-rendering: pixelated;
@@ -21,7 +23,7 @@ html, body {
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 100;
   display: grid;
   place-items: center;
   background: rgba(10, 12, 18, 0.88);
@@ -29,6 +31,9 @@ html, body {
 .hidden { display: none !important; }
 
 .login-card {
+  position: relative;
+  z-index: 101;
+  pointer-events: auto;
   width: 100%;
   max-width: 400px;
   padding: 24px;
@@ -44,6 +49,7 @@ html, body {
 .login-card label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: #d1d5db; }
 .login-card input { padding: 8px 10px; background: #0d1016; border: 1px solid #374151; border-radius: 5px; color: #f9fafb; }
 .login-card button[type="submit"] { padding: 10px; background: #3b82f6; color: #fff; border: none; border-radius: 5px; font-weight: 600; cursor: pointer; }
+.login-card button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
 
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .auth-tab { padding: 7px; background: #0d1016; color: #9ca3af; border: 1px solid #374151; border-radius: 5px; font-weight: 600; cursor: pointer; }
